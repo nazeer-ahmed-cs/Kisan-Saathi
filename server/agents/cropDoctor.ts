@@ -1,10 +1,11 @@
-import { Type } from '@google/genai';
+import { ThinkingLevel, Type } from '@google/genai';
 import {
   ALLOWED_AUDIO_MIMES,
   ALLOWED_IMAGE_MIMES,
   MAX_MEDIA_BYTES,
   createGeminiClient,
   estimateDecodedBytes,
+  generateContentWithRetry,
   normalizeMime,
   stripBase64Prefix,
 } from './geminiClient.ts';
@@ -145,10 +146,11 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
   parts.push({ text: promptLines.join('\n') });
 
   const ai = createGeminiClient(input.apiKey);
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithRetry(ai, {
     model: 'gemini-4-hydrogen',
     contents: { parts },
     config: {
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       systemInstruction: CROP_DOCTOR_INSTRUCTION,
       responseMimeType: 'application/json',
       responseSchema: {

@@ -27,6 +27,7 @@ service cloud.firestore {
       return data.keys().hasAll([
           'userId',
           'question',
+          'finalReplyUrdu',
           'crop',
           'problem',
           'type',
@@ -34,6 +35,7 @@ service cloud.firestore {
           'symptoms_seen',
           'recommended_actions',
           'needs_expert',
+          'agentsCalled',
           'hasPhoto',
           'hasAudio',
           'audioDurationSec',
@@ -42,6 +44,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'userId',
           'question',
+          'finalReplyUrdu',
           'crop',
           'problem',
           'type',
@@ -49,6 +52,7 @@ service cloud.firestore {
           'symptoms_seen',
           'recommended_actions',
           'needs_expert',
+          'agentsCalled',
           'hasPhoto',
           'hasAudio',
           'audioDurationSec',
@@ -62,6 +66,9 @@ service cloud.firestore {
         && data.question is string
         && data.question.size() >= 1
         && data.question.size() <= 2000
+        && data.finalReplyUrdu is string
+        && data.finalReplyUrdu.size() >= 1
+        && data.finalReplyUrdu.size() <= 4000
         && data.crop is string
         && data.crop.size() >= 1
         && data.crop.size() <= 100
@@ -73,11 +80,8 @@ service cloud.firestore {
         && data.confidence >= 0
         && data.confidence <= 1
         && data.symptoms_seen is list
-        && data.symptoms_seen.size() >= 1
         && data.symptoms_seen.size() <= 10
-        && data.symptoms_seen[0] is string
-        && data.symptoms_seen[0].size() >= 1
-        && data.symptoms_seen[0].size() <= 350
+        && (data.symptoms_seen.size() == 0 || (data.symptoms_seen[0] is string && data.symptoms_seen[0].size() <= 350))
         && data.recommended_actions is list
         && data.recommended_actions.size() >= 1
         && data.recommended_actions.size() <= 10
@@ -85,6 +89,12 @@ service cloud.firestore {
         && data.recommended_actions[0].size() >= 1
         && data.recommended_actions[0].size() <= 500
         && data.needs_expert is bool
+        && data.agentsCalled is list
+        && data.agentsCalled.size() >= 1
+        && data.agentsCalled.size() <= 10
+        && data.agentsCalled[0] is string
+        && data.agentsCalled[0].size() >= 1
+        && data.agentsCalled[0].size() <= 60
         && data.hasPhoto is bool
         && data.hasAudio is bool
         && data.audioDurationSec is int

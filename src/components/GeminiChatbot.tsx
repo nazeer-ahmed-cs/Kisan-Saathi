@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bot, Loader2, RotateCcw, Send, User as UserIcon } from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
 import type { DiagnosisResponse } from '../types/consultation';
 
 export interface ChatMessage {
@@ -12,14 +13,31 @@ interface GeminiChatbotProps {
   activeDiagnosis: DiagnosisResponse | null;
 }
 
-const STARTER_QUESTIONS = [
-  'What is the best irrigation schedule for wheat during tillering?',
-  'How do I control sucking pests on cotton safely?',
-  'When should I apply urea and DAP for rice?',
-  'How can I tell if yellow leaves are from nitrogen deficiency or waterlogging?',
+const STARTER_QUESTIONS_BILINGUAL = [
+  {
+    urdu: 'گندم کو شگوفے نکلتے وقت کب پانی دینا چاہیے؟',
+    english: 'When should I irrigate wheat at tillering stage?',
+    prompt: 'گندم کو شگوفے نکلتے وقت کب پانی دینا چاہیے؟ When should I irrigate wheat at tillering stage?',
+  },
+  {
+    urdu: 'کپاس پر رس چوسنے والے کیڑوں سے محفوظ بچاؤ کیسے کریں؟',
+    english: 'How to manage sucking pests safely in cotton?',
+    prompt: 'کپاس پر رس چوسنے والے کیڑوں سے محفوظ بچاؤ کیسے کریں؟ How to manage sucking pests in cotton?',
+  },
+  {
+    urdu: 'دھان کی فصل میں یوریا اور ڈی اے پی کھاد کب ڈالیں؟',
+    english: 'Best time for Urea & DAP fertilizer in rice crop?',
+    prompt: 'دھان کی فصل میں یوریا اور ڈی اے پی کھاد کب ڈالیں؟ Best time for Urea & DAP in rice?',
+  },
+  {
+    urdu: 'پتے پیلے ہونے کی وجہ نائٹروجن کی کمی ہے یا زیادہ پانی؟',
+    english: 'Are yellow leaves nitrogen deficiency or overwatering?',
+    prompt: 'پتے پیلے ہونے کی وجہ نائٹروجن کی کمی ہے یا زیادہ پانی؟ Nitrogen deficiency vs overwatering?',
+  },
 ];
 
 export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
+  const { lang, isRtl, showUr, showEn, t } = useLanguage();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -74,12 +92,12 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
 
       if (!response.ok) {
         const errData = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || 'Could not reach the agricultural advisor.');
+        throw new Error(errData.error || t('زرعی مشیر سے رابطہ نہیں ہو سکا۔', 'Failed to reach advisor.'));
       }
 
       const reader = response.body?.getReader();
       if (!reader) {
-        throw new Error('Streaming response unavailable.');
+        throw new Error(t('جواب موصول کرنے میں مسئلہ آیا۔', 'Could not read stream.'));
       }
 
       const decoder = new TextDecoder();
@@ -124,7 +142,9 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
       }
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Something went wrong while sending your message.';
+        err instanceof Error
+          ? err.message
+          : t('پیغام بھیجنے میں مسئلہ پیش آیا۔', 'Something went wrong sending message.');
       setChatError(msg);
       setMessages((prev) => prev.filter((m) => !(m.id === modelMsgId && !m.text)));
     } finally {
@@ -144,44 +164,50 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
   };
 
   return (
-    <section className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 flex flex-col gap-4">
+    <section
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 flex flex-col gap-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg sm:text-xl font-bold text-[#142017]">
-            Farm Advisor Chat
+            {t('زرعی مشیر چیٹ', 'Ask Kisan Saathi')}
           </h2>
-          <p className="text-sm text-[#4A594E] mt-0.5">
-            Ask follow-up questions about crops, soil, fertilizers, and pest control
+          <p className="text-xs sm:text-sm text-[#4A594E] mt-0.5">
+            {t(
+              'فصلوں، زمین، کھاد اور کیڑوں کے بارے میں اردو یا انگریزی میں پوچھیں',
+              'Ask follow-up questions in Urdu or English about crops, soil, or pests'
+            )}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
-            aria-label="Response speed"
+            aria-label={t('جواب کی رفتار', 'Response speed')}
             className="flex items-center p-1 bg-[#F3F6F0] rounded-xl border border-[#DCE3D7]"
           >
             <button
               type="button"
               onClick={() => setFastMode(false)}
-              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
                 !fastMode
                   ? 'bg-white text-[#142017] shadow-xs'
                   : 'text-[#4A594E] hover:text-[#142017]'
               }`}
             >
-              Detailed
+              {t('تفصیلی', 'Detailed', ' / ')}
             </button>
             <button
               type="button"
               onClick={() => setFastMode(true)}
-              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
                 fastMode
                   ? 'bg-white text-[#142017] shadow-xs'
                   : 'text-[#4A594E] hover:text-[#142017]'
               }`}
             >
-              Quick Reply
+              {t('تیز', 'Fast', ' / ')}
             </button>
           </div>
 
@@ -190,11 +216,11 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
               type="button"
               disabled={isStreaming}
               onClick={handleReset}
-              aria-label="Start new chat"
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-[#DCE3D7] text-sm font-medium text-[#2F4034] hover:bg-[#F3F6F0] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              aria-label={t('نئی چیٹ شروع کریں', 'New chat')}
+              className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#DCE3D7] text-xs sm:text-sm font-bold text-[#2F4034] hover:bg-[#F3F6F0] flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>New Chat</span>
+              <span>{t('نئی چیٹ', 'New', ' / ')}</span>
             </button>
           )}
         </div>
@@ -202,15 +228,15 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
 
       {activeDiagnosis && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] px-4 py-2.5 text-sm">
-          <span className="text-[#124E2A] font-medium truncate">
-            Context attached: {activeDiagnosis.crop} diagnosis
+          <span className="text-[#124E2A] font-bold truncate">
+            {t('پچھلی تشخیص شامل ہے', 'Using diagnosis', ' / ')}: {activeDiagnosis.crop}
           </span>
           <button
             type="button"
             onClick={() => setUseDiagnosisContext((v) => !v)}
-            className="min-h-[36px] px-3 rounded-lg bg-white border border-[#C6DBC0] text-xs font-semibold text-[#124E2A] whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-3.5 rounded-xl bg-white border border-[#C6DBC0] text-xs font-bold text-[#124E2A] whitespace-nowrap shrink-0"
           >
-            {useDiagnosisContext ? 'Included' : 'Excluded'}
+            {useDiagnosisContext ? t('شامل ہے', 'On') : t('بند', 'Off')}
           </button>
         </div>
       )}
@@ -220,25 +246,53 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
         {messages.length === 0 ? (
           <div className="space-y-4 py-2">
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#157A3D] text-white flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#157A3D] text-white flex items-center justify-center shrink-0">
                 <Bot className="w-5 h-5" />
               </div>
-              <div className="bg-white border border-[#DCE3D7] rounded-2xl px-4 py-3 text-sm sm:text-base text-[#142017] leading-relaxed">
-                Hello! I am Kisan Saathi, your crop and soil advisor. Ask me anything about your fields, or tap a common question below.
+              <div className="bg-white border border-[#DCE3D7] rounded-2xl px-4 py-3 text-sm text-[#142017] leading-relaxed space-y-1">
+                {showUr && (
+                  <p>
+                    السلام علیکم! میں کسان ساتھی ہوں۔ اپنی فصل، کھاد یا آبپاشی کے بارے میں کوئی بھی سوال پوچھیں۔
+                  </p>
+                )}
+                {showEn && (
+                  <p
+                    dir={isRtl ? 'ltr' : undefined}
+                    className={`${showUr ? 'text-xs text-[#4A594E]' : 'text-sm text-[#142017]'} text-start`}
+                  >
+                    Assalam-o-Alaikum! Ask me anything about crops, soil, fertilizers, or irrigation in Urdu or English.
+                  </p>
+                )}
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              {STARTER_QUESTIONS.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => void sendMessage(q)}
-                  className="min-h-[48px] text-left px-4 py-3 rounded-2xl bg-white border border-[#DCE3D7] text-sm font-medium text-[#142017] hover:bg-[#EEF5EB] hover:border-[#B8DEC6] transition-colors"
-                >
-                  {q}
-                </button>
-              ))}
+              {STARTER_QUESTIONS_BILINGUAL.map((item) => {
+                const payload =
+                  lang === 'ur' ? item.urdu : lang === 'en' ? item.english : item.prompt;
+                return (
+                  <button
+                    key={item.english}
+                    type="button"
+                    onClick={() => void sendMessage(payload)}
+                    className="min-h-[60px] text-start px-4 py-3 rounded-2xl bg-white border border-[#DCE3D7] hover:bg-[#EEF5EB] hover:border-[#B8DEC6] transition-colors space-y-0.5"
+                  >
+                    {showUr && (
+                      <span className="block text-sm font-semibold text-[#142017]">{item.urdu}</span>
+                    )}
+                    {showEn && (
+                      <span
+                        dir={isRtl ? 'ltr' : undefined}
+                        className={`block text-start ${
+                          showUr ? 'text-xs text-[#4A594E]' : 'text-sm font-semibold text-[#142017]'
+                        }`}
+                      >
+                        {item.english}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         ) : (
@@ -251,14 +305,13 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
               >
                 <div
                   className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    isUser
-                      ? 'bg-[#142017] text-white'
-                      : 'bg-[#157A3D] text-white'
+                    isUser ? 'bg-[#142017] text-white' : 'bg-[#157A3D] text-white'
                   }`}
                 >
                   {isUser ? <UserIcon className="w-4 h-4" /> : <Bot className="w-5 h-5" />}
                 </div>
                 <div
+                  dir="auto"
                   className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm sm:text-base leading-relaxed whitespace-pre-wrap ${
                     isUser
                       ? 'bg-[#157A3D] text-white'
@@ -268,7 +321,7 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
                   {msg.text || (
                     <span className="inline-flex items-center gap-2 text-[#4A594E]">
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Thinking...</span>
+                      <span>{t('جواب لکھا جا رہا ہے...', 'Thinking...')}</span>
                     </span>
                   )}
                 </div>
@@ -292,21 +345,21 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
           value={input}
           disabled={isStreaming}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about crops, fertilizer, irrigation, or pests..."
-          className="flex-1 min-h-[52px] rounded-2xl border border-[#CED7CA] bg-[#FAFBF9] px-4 py-3 text-base text-[#142017] placeholder:text-[#6E7D72] focus:outline-none focus:ring-2 focus:ring-[#157A3D] focus:border-[#157A3D]"
+          placeholder={t('سوال لکھیں...', 'Type question in Urdu or English...', ' / ')}
+          className="flex-1 min-h-[56px] rounded-2xl border border-[#CED7CA] bg-[#FAFBF9] px-4 py-3 text-base text-[#142017] placeholder:text-[#6E7D72] focus:outline-none focus:ring-2 focus:ring-[#157A3D] focus:border-[#157A3D]"
         />
         <button
           type="submit"
           disabled={isStreaming || !input.trim()}
-          aria-label="Send message"
-          className="min-h-[52px] min-w-[56px] px-5 rounded-2xl bg-[#157A3D] text-white font-bold flex items-center justify-center gap-2 hover:bg-[#106130] disabled:bg-[#B8C4B5] transition-colors shrink-0"
+          aria-label={t('پیغام بھیجیں', 'Send message')}
+          className="min-h-[56px] min-w-[64px] px-5 rounded-2xl bg-[#157A3D] text-white font-bold flex items-center justify-center gap-2 hover:bg-[#106130] disabled:bg-[#B8C4B5] transition-colors shrink-0 whitespace-nowrap"
         >
           {isStreaming ? (
             <Loader2 className="w-5 h-5 animate-spin" />
           ) : (
             <Send className="w-5 h-5" />
           )}
-          <span className="hidden sm:inline">Send</span>
+          <span className="hidden sm:inline text-sm">{t('بھیجیں', 'Send', ' / ')}</span>
         </button>
       </form>
     </section>

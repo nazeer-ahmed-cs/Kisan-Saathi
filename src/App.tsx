@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   History,
+  Languages,
   Loader2,
   LogIn,
   LogOut,
@@ -20,6 +21,7 @@ import { HistoryList } from './components/HistoryList';
 import { LiveVoiceAdvisor } from './components/LiveVoiceAdvisor';
 import { MarketPricesCard } from './components/MarketPricesCard';
 import { VoiceRecorderCard, type RecordedAudio } from './components/VoiceRecorderCard';
+import { useLanguage, type LanguageMode } from './lib/i18n';
 import {
   auth,
   deleteConsultationFromFirestore,
@@ -37,6 +39,7 @@ import type {
 type WorkspaceView = 'diagnose' | 'chat' | 'live' | 'history';
 
 export default function App() {
+  const { lang, setLang, isRtl, showUr, showEn, t } = useLanguage();
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -57,6 +60,11 @@ export default function App() {
 
   const [historyItems, setHistoryItems] = useState<SavedConsultation[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [farmLocation, setFarmLocation] = useState<{
+    lat: number;
+    lon: number;
+    label: string;
+  } | null>(null);
 
   const pendingSaveRef = useRef<{
     diagnosis: DiagnosisResponse;
@@ -108,7 +116,9 @@ export default function App() {
       pendingSaveRef.current = null;
     } catch (err) {
       console.error('Save consultation error:', err);
-      setSaveError('Could not save consultation to Firestore. Please try again.');
+      setSaveError(
+        t('مشورہ محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'Could not save consultation. Please try again.')
+      );
     } finally {
       setIsSaving(false);
     }
@@ -124,7 +134,9 @@ export default function App() {
       }
     } catch (err) {
       console.error('Sign in failed:', err);
-      setAuthError('Google Sign-In could not be completed. Please try again.');
+      setAuthError(
+        t('گوگل لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'Google sign-in did not complete. Please try again.')
+      );
     }
   };
 
@@ -166,12 +178,15 @@ export default function App() {
           imageBase64: cropImage?.base64 ?? '',
           imageMimeType: cropImage?.mimeType ?? '',
           textQuestion: textQuestion.trim(),
+          lat: farmLocation?.lat,
+          lon: farmLocation?.lon,
+          locationLabel: farmLocation?.label,
         }),
       });
 
       const data = (await response.json()) as DiagnosisResponse & { error?: string };
       if (!response.ok) {
-        throw new Error(data.error || 'Could not complete crop diagnosis.');
+        throw new Error(data.error || t('فصل کی تشخیص مکمل نہیں ہو سکی۔', 'Could not diagnose crop.'));
       }
 
       setDiagnosis(data);
@@ -189,7 +204,7 @@ export default function App() {
       setDiagnoseError(
         err instanceof Error
           ? err.message
-          : 'A network or server error occurred. Please try again.'
+          : t('نیٹ ورک یا سرور میں خرابی آئی ہے۔', 'Network or server error. Please try again.')
       );
     } finally {
       setIsDiagnosing(false);
@@ -215,15 +230,20 @@ export default function App() {
     await deleteConsultationFromFirestore(id);
   };
 
-  // On desktop, the right column always shows Saved History, so selecting 'history' stays on 'diagnose' in left column if on lg
   const desktopMainMode: 'diagnose' | 'chat' | 'live' =
     activeView === 'history' ? 'diagnose' : activeView;
 
+  const languageOptions: { value: LanguageMode; label: string }[] = [
+    { value: 'both', label: 'اردو + EN' },
+    { value: 'ur', label: 'اردو' },
+    { value: 'en', label: 'English' },
+  ];
+
   return (
-    <div dir="ltr" className="min-h-screen bg-[#F6F8F4] text-[#142017] pb-20 lg:pb-12">
-      {/* Compact Sticky Top Bar (56px) */}
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F6F8F4] text-[#142017] pb-20 lg:pb-12">
+      {/* Compact Sticky Top Bar (56px, 3 zones) */}
       <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-[#DCE3D7]">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
           <a
             href="#top"
             onClick={(e) => {
@@ -235,48 +255,50 @@ export default function App() {
             <span className="w-9 h-9 rounded-xl bg-[#157A3D] text-white flex items-center justify-center">
               <Sprout className="w-5 h-5" />
             </span>
-            <span className="text-lg font-bold tracking-tight">Kisan Saathi</span>
+            <span className="text-base sm:text-lg font-bold tracking-tight">
+              {t('کسان ساتھی', 'Kisan Saathi')}
+            </span>
           </a>
 
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold text-[#4A594E]">
+          <nav className="hidden lg:flex items-center gap-6 text-sm font-bold text-[#4A594E]">
             <button
               type="button"
               onClick={() => setActiveView('diagnose')}
-              className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] py-1 transition-colors whitespace-nowrap shrink-0 ${
                 desktopMainMode === 'diagnose'
                   ? 'text-[#157A3D] underline underline-offset-8 decoration-2'
                   : 'hover:text-[#142017]'
               }`}
             >
-              Crop Diagnosis
+              {t('فصل جانچ', 'Diagnose', ' / ')}
             </button>
             <button
               type="button"
               onClick={() => setActiveView('chat')}
-              className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] py-1 transition-colors whitespace-nowrap shrink-0 ${
                 desktopMainMode === 'chat'
                   ? 'text-[#157A3D] underline underline-offset-8 decoration-2'
                   : 'hover:text-[#142017]'
               }`}
             >
-              Advisor Chat
+              {t('مشیر چیٹ', 'Chat', ' / ')}
             </button>
             <button
               type="button"
               onClick={() => setActiveView('live')}
-              className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] py-1 transition-colors whitespace-nowrap shrink-0 ${
                 desktopMainMode === 'live'
                   ? 'text-[#157A3D] underline underline-offset-8 decoration-2'
                   : 'hover:text-[#142017]'
               }`}
             >
-              Live Voice
+              {t('لائیو آواز', 'Live', ' / ')}
             </button>
             <a
               href="#history-section"
-              className="py-1 hover:text-[#142017] transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] flex items-center py-1 hover:text-[#142017] transition-colors whitespace-nowrap shrink-0"
             >
-              Saved Log
+              {t('ریکارڈ', 'History', ' / ')}
             </a>
           </nav>
 
@@ -287,10 +309,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#DCE3D7] bg-[#F7F9F6] text-sm font-semibold text-[#142017] hover:bg-[#EEF2EB] flex items-center gap-2 whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-3.5 py-1.5 rounded-xl border border-[#DCE3D7] bg-[#F7F9F6] text-xs sm:text-sm font-bold text-[#142017] hover:bg-[#EEF2EB] flex items-center gap-2 whitespace-nowrap shrink-0"
               >
-                <span className="max-w-[110px] truncate">
-                  {user.displayName?.split(' ')[0] || 'Farmer'}
+                <span className="max-w-[96px] truncate">
+                  {user.displayName?.split(' ')[0] || t('کسان', 'Farmer')}
+                </span>
+                <span className="hidden sm:inline text-[#4A594E]">
+                  · {t('خروج', 'Sign out', ' / ')}
                 </span>
                 <LogOut className="w-4 h-4 text-[#4A594E]" />
               </button>
@@ -298,10 +323,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleSignIn}
-                className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#157A3D] text-white text-sm font-bold hover:bg-[#106130] flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#157A3D] text-white text-xs sm:text-sm font-bold hover:bg-[#106130] flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
               >
                 <LogIn className="w-4 h-4" />
-                <span>Sign In</span>
+                <span>{t('لاگ ان', 'Sign in', ' / ')}</span>
               </button>
             )}
           </div>
@@ -318,69 +343,104 @@ export default function App() {
 
       {/* Main Content */}
       <main id="top" className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
-        {/* Intro Strip & Desktop Mode Switcher */}
-        <div className="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#142017]">
-              Crop Diagnosis & Farm Advisor
+        {/* Intro Strip, Language Switcher & Desktop Mode Switcher */}
+        <div className="mb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-xl sm:text-3xl font-bold text-[#142017] leading-snug">
+              {t('فصل کی تشخیص اور زرعی مشورہ', 'Crop Diagnosis & Advisory')}
             </h1>
-            <p className="text-sm sm:text-base text-[#4A594E] mt-1">
-              Diagnose Wheat, Cotton, Rice &amp; Mango via voice and photo, chat with an advisor, or start a live call
-            </p>
+            {showUr && (
+              <p className="text-sm sm:text-base text-[#4A594E]">
+                گندم، کپاس، دھان اور آم کے لیے آواز اور تصویر سے آسان مشورہ، موسم اور منڈی کی قیمتیں
+              </p>
+            )}
+            {showEn && (
+              <p dir={isRtl ? 'ltr' : undefined} className="text-xs sm:text-sm text-[#4A594E] text-start">
+                Voice &amp; photo crop doctor, 3-day weather advisory, and mandi prices for Wheat, Cotton, Rice &amp; Mango.
+              </p>
+            )}
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Assistant mode"
-            className="hidden lg:inline-flex items-center gap-1 p-1 bg-[#E9EFE5] rounded-2xl shrink-0"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={desktopMainMode === 'diagnose'}
-              onClick={() => setActiveView('diagnose')}
-              className={`min-h-[40px] px-4 py-1.5 rounded-xl text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap ${
-                desktopMainMode === 'diagnose'
-                  ? 'bg-white text-[#142017] shadow-xs'
-                  : 'text-[#4A594E] hover:text-[#142017]'
-              }`}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {/* Language Switcher (Visible on Mobile & Desktop) */}
+            <div
+              role="group"
+              aria-label={t('زبان تبدیل کریں', 'Switch language')}
+              className="inline-flex items-center gap-1 p-1 bg-[#E9EFE5] rounded-2xl shrink-0"
             >
-              <Mic className="w-4 h-4" />
-              <span>Diagnose</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={desktopMainMode === 'chat'}
-              onClick={() => setActiveView('chat')}
-              className={`min-h-[40px] px-4 py-1.5 rounded-xl text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap ${
-                desktopMainMode === 'chat'
-                  ? 'bg-white text-[#142017] shadow-xs'
-                  : 'text-[#4A594E] hover:text-[#142017]'
-              }`}
+              <span className="px-2 text-[#157A3D] flex items-center" aria-hidden="true">
+                <Languages className="w-4 h-4" />
+              </span>
+              {languageOptions.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={lang === opt.value}
+                  onClick={() => setLang(opt.value)}
+                  className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                    lang === opt.value
+                      ? 'bg-white text-[#142017] shadow-xs'
+                      : 'text-[#4A594E] hover:text-[#142017]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div
+              role="tablist"
+              aria-label={t('اسسٹنٹ موڈ', 'Assistant Mode', ' / ')}
+              className="hidden lg:inline-flex items-center gap-1 p-1 bg-[#E9EFE5] rounded-2xl shrink-0"
             >
-              <MessageSquare className="w-4 h-4" />
-              <span>Chat</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={desktopMainMode === 'live'}
-              onClick={() => setActiveView('live')}
-              className={`min-h-[40px] px-4 py-1.5 rounded-xl text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap ${
-                desktopMainMode === 'live'
-                  ? 'bg-white text-[#142017] shadow-xs'
-                  : 'text-[#4A594E] hover:text-[#142017]'
-              }`}
-            >
-              <Phone className="w-4 h-4" />
-              <span>Live Voice</span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={desktopMainMode === 'diagnose'}
+                onClick={() => setActiveView('diagnose')}
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  desktopMainMode === 'diagnose'
+                    ? 'bg-white text-[#142017] shadow-xs'
+                    : 'text-[#4A594E] hover:text-[#142017]'
+                }`}
+              >
+                <Mic className="w-4 h-4" />
+                <span>{t('تشخیص', 'Diagnose')}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={desktopMainMode === 'chat'}
+                onClick={() => setActiveView('chat')}
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  desktopMainMode === 'chat'
+                    ? 'bg-white text-[#142017] shadow-xs'
+                    : 'text-[#4A594E] hover:text-[#142017]'
+                }`}
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span>{t('چیٹ', 'Chat')}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={desktopMainMode === 'live'}
+                onClick={() => setActiveView('live')}
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  desktopMainMode === 'live'
+                    ? 'bg-white text-[#142017] shadow-xs'
+                    : 'text-[#4A594E] hover:text-[#142017]'
+                }`}
+              >
+                <Phone className="w-4 h-4" />
+                <span>{t('لائیو آواز', 'Live')}</span>
+              </button>
+            </div>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Left Primary Workspace */}
+          {/* Primary Workspace Column */}
           <div
             className={`lg:col-span-7 space-y-5 ${
               activeView === 'history' ? 'hidden lg:block' : 'block'
@@ -407,23 +467,57 @@ export default function App() {
                     type="button"
                     disabled={!canSubmit}
                     onClick={handleSubmit}
-                    className="w-full min-h-[60px] px-6 py-4 rounded-2xl bg-[#157A3D] hover:bg-[#106130] disabled:bg-[#B8C4B5] text-white text-lg font-bold flex items-center justify-center gap-3 shadow-sm active:scale-[0.99] transition-all"
+                    className="w-full min-h-[72px] px-6 py-3.5 rounded-2xl bg-[#157A3D] hover:bg-[#106130] disabled:bg-[#B8C4B5] text-white flex items-center justify-center gap-3 shadow-sm active:scale-[0.99] transition-all"
                   >
                     {isDiagnosing ? (
                       <>
-                        <Loader2 className="w-6 h-6 animate-spin" />
-                        <span>Analyzing your question and crop photo...</span>
+                        <Loader2 className="w-6 h-6 animate-spin shrink-0" />
+                        <span className="text-center">
+                          {showUr && (
+                            <span className="block text-base sm:text-lg font-bold">
+                              آپ کے سوال اور تصویر کا جائزہ لیا جا رہا ہے...
+                            </span>
+                          )}
+                          {showEn && (
+                            <span
+                              className={`block ${
+                                showUr
+                                  ? 'text-xs sm:text-sm text-white/90'
+                                  : 'text-base sm:text-lg font-bold'
+                              }`}
+                            >
+                              Analyzing your question and crop photo...
+                            </span>
+                          )}
+                        </span>
                       </>
                     ) : (
                       <>
-                        <Send className="w-5 h-5" />
-                        <span>Get Diagnosis & Advice</span>
+                        <Send className="w-5 h-5 shrink-0" />
+                        <span className="text-center">
+                          {showUr && (
+                            <span className="block text-base sm:text-lg font-bold">
+                              تشخیص اور مشورہ حاصل کریں
+                            </span>
+                          )}
+                          {showEn && (
+                            <span
+                              className={`block ${
+                                showUr
+                                  ? 'text-xs sm:text-sm text-white/90'
+                                  : 'text-base sm:text-lg font-bold'
+                              }`}
+                            >
+                              Get Diagnosis &amp; Farm Advice
+                            </span>
+                          )}
+                        </span>
                       </>
                     )}
                   </button>
 
                   {diagnoseError && (
-                    <div className="rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] px-4 py-3.5 text-sm font-medium">
+                    <div className="rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] px-4 py-3.5 text-sm font-semibold">
                       {diagnoseError}
                     </div>
                   )}
@@ -444,10 +538,19 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleReset}
-                      className="w-full min-h-[52px] px-5 py-3 rounded-2xl border border-[#DCE3D7] bg-white text-[#142017] font-bold text-base flex items-center justify-center gap-2 hover:bg-[#F3F6F0] transition-colors"
+                      className="w-full min-h-[60px] px-5 py-3 rounded-2xl border border-[#DCE3D7] bg-white text-[#142017] font-bold flex items-center justify-center gap-2.5 hover:bg-[#F3F6F0] transition-colors"
                     >
-                      <PlusCircle className="w-5 h-5 text-[#157A3D]" />
-                      <span>Ask Another Question</span>
+                      <PlusCircle className="w-5 h-5 text-[#157A3D] shrink-0" />
+                      <span className="text-center">
+                        {showUr && <span className="block text-base">نیا سوال پوچھیں</span>}
+                        {showEn && (
+                          <span
+                            className={`block ${showUr ? 'text-xs text-[#4A594E]' : 'text-base'}`}
+                          >
+                            Ask Another Question
+                          </span>
+                        )}
+                      </span>
                     </button>
                   </div>
                 )}
@@ -459,14 +562,14 @@ export default function App() {
             {desktopMainMode === 'live' && <LiveVoiceAdvisor />}
           </div>
 
-          {/* Right Field Conditions, Market Prices & Saved History Column */}
+          {/* Secondary Column: Field Conditions, Market Prices & Saved History */}
           <div className="lg:col-span-5 space-y-6">
             <div
               className={
                 activeView === 'diagnose' ? 'space-y-6 block' : 'hidden lg:block lg:space-y-6'
               }
             >
-              <FieldConditionsCard />
+              <FieldConditionsCard onLocationResolved={setFarmLocation} />
               <MarketPricesCard />
             </div>
 
@@ -488,60 +591,61 @@ export default function App() {
 
       {/* Mobile Fixed Bottom Thumb-Zone Navigation (56px, 4 destinations) */}
       <nav
-        aria-label="Primary mobile navigation"
+        aria-label={t('موبائل نیویگیشن', 'Mobile Navigation')}
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-[#DCE3D7] grid grid-cols-4"
       >
         <button
           type="button"
           onClick={() => setActiveView('diagnose')}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[10px] leading-tight font-bold transition-colors whitespace-nowrap ${
             activeView === 'diagnose'
               ? 'text-[#157A3D] bg-[#EEF5EB]/60'
               : 'text-[#4A594E] hover:text-[#142017]'
           }`}
         >
-          <Mic className="w-5 h-5" />
-          <span>Diagnose</span>
+          <Mic className="w-4 h-4" />
+          <span>{t('تشخیص', 'Scan')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveView('chat')}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[10px] leading-tight font-bold transition-colors whitespace-nowrap ${
             activeView === 'chat'
               ? 'text-[#157A3D] bg-[#EEF5EB]/60'
               : 'text-[#4A594E] hover:text-[#142017]'
           }`}
         >
-          <MessageSquare className="w-5 h-5" />
-          <span>Chat</span>
+          <MessageSquare className="w-4 h-4" />
+          <span>{t('چیٹ', 'Chat')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveView('live')}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[10px] leading-tight font-bold transition-colors whitespace-nowrap ${
             activeView === 'live'
               ? 'text-[#157A3D] bg-[#EEF5EB]/60'
               : 'text-[#4A594E] hover:text-[#142017]'
           }`}
         >
-          <Phone className="w-5 h-5" />
-          <span>Live</span>
+          <Phone className="w-4 h-4" />
+          <span>{t('لائیو', 'Live')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveView('history')}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[10px] leading-tight font-bold transition-colors whitespace-nowrap ${
             activeView === 'history'
               ? 'text-[#157A3D] bg-[#EEF5EB]/60'
               : 'text-[#4A594E] hover:text-[#142017]'
           }`}
         >
-          <History className="w-5 h-5" />
+          <History className="w-4 h-4" />
           <span>
-            Log{user && historyItems.length > 0 ? ` (${historyItems.length})` : ''}
+            {t('ریکارڈ', 'Saved')}
+            {user && historyItems.length > 0 ? ` (${historyItems.length})` : ''}
           </span>
         </button>
       </nav>

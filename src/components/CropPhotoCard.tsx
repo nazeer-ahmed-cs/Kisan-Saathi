@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Camera, ImagePlus, Trash2 } from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
 
 export interface UploadedCropImage {
   base64: string;
@@ -18,16 +19,16 @@ const MAX_DIMENSION = 1280;
 async function resizeImageFile(file: File): Promise<UploadedCropImage> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+    reader.onerror = () => reject(new Error('تصویر پڑھی نہیں جا سکی۔'));
     reader.onload = () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
       if (!dataUrl) {
-        reject(new Error('Selected image is empty.'));
+        reject(new Error('منتخب تصویر خالی ہے۔'));
         return;
       }
 
       const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image format.'));
+      img.onerror = () => reject(new Error('تصویر کی قسم درست نہیں ہے۔'));
       img.onload = () => {
         let { width, height } = img;
         if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
@@ -45,7 +46,7 @@ async function resizeImageFile(file: File): Promise<UploadedCropImage> {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          reject(new Error('Could not process image.'));
+          reject(new Error('تصویر تیار نہیں ہو سکی۔'));
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
@@ -68,6 +69,7 @@ export function CropPhotoCard({
   onImageChange,
   disabled = false,
 }: CropPhotoCardProps) {
+  const { isRtl, showUr, showEn, t } = useLanguage();
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -80,7 +82,7 @@ export function CropPhotoCard({
 
     setImageError(null);
     if (!file.type.startsWith('image/')) {
-      setImageError('Please select a valid photo of your crop or leaf.');
+      setImageError(t('براہ کرم فصل کی درست تصویر منتخب کریں۔', 'Please select a valid image file.'));
       return;
     }
 
@@ -88,7 +90,11 @@ export function CropPhotoCard({
       const processed = await resizeImageFile(file);
       onImageChange(processed);
     } catch (err) {
-      setImageError(err instanceof Error ? err.message : 'Failed to load image.');
+      setImageError(
+        err instanceof Error
+          ? err.message
+          : t('تصویر لوڈ نہیں ہو سکی۔', 'Could not load the selected photo.')
+      );
     }
   };
 
@@ -96,11 +102,18 @@ export function CropPhotoCard({
     <section className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6">
       <div className="mb-4">
         <h2 className="text-lg sm:text-xl font-bold text-[#142017]">
-          2. Add a Crop Photo (Optional)
+          {t('۲. فصل کی تصویر شامل کریں (اختیاری)', '2. Add Crop Photo (Optional)')}
         </h2>
-        <p className="text-sm text-[#4A594E] mt-0.5">
-          Supports Wheat, Cotton, Rice, and Mango — a close-up photo improves accuracy
-        </p>
+        {showUr && (
+          <p className="text-sm text-[#4A594E] mt-0.5">
+            گندم، کپاس، دھان اور آم کے لیے واضح تصویر بہتر تشخیص دیتی ہے
+          </p>
+        )}
+        {showEn && (
+          <p dir={isRtl ? 'ltr' : undefined} className="text-xs text-[#6E7D72] text-start mt-0.5">
+            Clear daylight photo helps diagnose Wheat, Cotton, Rice &amp; Mango accurately
+          </p>
+        )}
       </div>
 
       <input
@@ -126,28 +139,42 @@ export function CropPhotoCard({
               type="button"
               disabled={disabled}
               onClick={() => cameraInputRef.current?.click()}
-              className="min-h-[60px] px-5 py-3.5 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] text-[#124E2A] font-bold text-base flex items-center justify-center gap-3 hover:bg-[#E2EFE0] active:scale-[0.99] transition-all disabled:opacity-50"
+              className="min-h-[68px] px-5 py-3.5 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] text-[#124E2A] font-bold flex items-center justify-center gap-3 hover:bg-[#E2EFE0] active:scale-[0.99] transition-all disabled:opacity-50"
             >
               <Camera className="w-6 h-6 shrink-0" />
-              <span>Take Photo</span>
+              <span className="text-start">
+                {showUr && <span className="block text-base">کیمرہ سے تصویر لیں</span>}
+                {showEn && (
+                  <span className={`block ${showUr ? 'text-xs text-[#157A3D]' : 'text-base'}`}>
+                    Take Photo with Camera
+                  </span>
+                )}
+              </span>
             </button>
             <button
               type="button"
               disabled={disabled}
               onClick={() => galleryInputRef.current?.click()}
-              className="min-h-[60px] px-5 py-3.5 rounded-2xl bg-[#F7F9F6] border border-[#DCE3D7] text-[#142017] font-bold text-base flex items-center justify-center gap-3 hover:bg-[#EEF2EB] active:scale-[0.99] transition-all disabled:opacity-50"
+              className="min-h-[68px] px-5 py-3.5 rounded-2xl bg-[#F7F9F6] border border-[#DCE3D7] text-[#142017] font-bold flex items-center justify-center gap-3 hover:bg-[#EEF2EB] active:scale-[0.99] transition-all disabled:opacity-50"
             >
               <ImagePlus className="w-6 h-6 shrink-0" />
-              <span>Upload from Gallery</span>
+              <span className="text-start">
+                {showUr && <span className="block text-base">گیلری سے منتخب کریں</span>}
+                {showEn && (
+                  <span className={`block ${showUr ? 'text-xs text-[#4A594E]' : 'text-base'}`}>
+                    Choose from Gallery
+                  </span>
+                )}
+              </span>
             </button>
           </div>
 
-          <div className="flex items-center gap-4 p-3 rounded-2xl bg-[#F8FAF6] border border-[#E5EBE1]">
+          <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-[#F8FAF6] border border-[#E5EBE1]">
             <div className="w-20 h-16 rounded-xl overflow-hidden shrink-0 bg-[#E6EDE2] flex items-center justify-center">
               {!guideImgFailed ? (
                 <img
                   src="/src/assets/images/crop_photo_guide_1796054607408.jpg"
-                  alt="Example of holding an affected leaf clearly in daylight"
+                  alt={t('دن کی روشنی میں متاثرہ پتے کی واضح تصویر', 'Clear daylight close-up leaf photo guide')}
                   referrerPolicy="no-referrer"
                   onError={() => setGuideImgFailed(true)}
                   className="w-full h-full object-cover"
@@ -156,10 +183,20 @@ export function CropPhotoCard({
                 <Camera className="w-6 h-6 text-[#157A3D]" />
               )}
             </div>
-            <p className="text-xs sm:text-sm text-[#4A594E] leading-relaxed">
-              <strong className="text-[#142017] font-semibold">Tip for a clear photo:</strong>{' '}
-              Hold the damaged leaf or stem steady in bright daylight and focus closely on the spots.
-            </p>
+            <div className="text-xs sm:text-sm text-[#4A594E] leading-relaxed space-y-0.5">
+              {showUr && (
+                <p>
+                  <strong className="text-[#142017] font-bold">واضح تصویر کا طریقہ:</strong>{' '}
+                  متاثرہ پتے یا تنے کو دن کی روشنی میں قریب سے اور صاف فوکس کے ساتھ کھینچیں۔
+                </p>
+              )}
+              {showEn && (
+                <p dir={isRtl ? 'ltr' : undefined} className="text-xs text-[#6E7D72] text-start">
+                  <strong className="text-[#142017] font-bold">Photo tip:</strong> Hold steady in
+                  daylight close to the affected leaf or stem.
+                </p>
+              )}
+            </div>
           </div>
         </div>
       ) : (
@@ -167,7 +204,7 @@ export function CropPhotoCard({
           <div className="relative rounded-2xl overflow-hidden border border-[#DCE3D7] bg-[#F3F6F0]">
             <img
               src={cropImage.previewUrl}
-              alt="Uploaded crop preview"
+              alt={t('اپ لوڈ کی گئی فصل کی تصویر', 'Uploaded crop photo')}
               referrerPolicy="no-referrer"
               className="w-full max-h-72 object-cover"
             />
@@ -177,19 +214,19 @@ export function CropPhotoCard({
               type="button"
               disabled={disabled}
               onClick={() => galleryInputRef.current?.click()}
-              className="flex-1 min-h-[48px] px-4 py-2.5 rounded-xl border border-[#DCE3D7] bg-white text-[#142017] text-sm font-semibold hover:bg-[#F3F6F0] flex items-center justify-center gap-2"
+              className="flex-1 min-h-[52px] px-4 py-3 rounded-2xl border border-[#DCE3D7] bg-white text-[#142017] text-sm font-bold hover:bg-[#F3F6F0] flex items-center justify-center gap-2 whitespace-nowrap"
             >
               <ImagePlus className="w-4 h-4" />
-              <span>Change Photo</span>
+              <span>{t('تصویر تبدیل کریں', 'Change Photo')}</span>
             </button>
             <button
               type="button"
               disabled={disabled}
               onClick={() => onImageChange(null)}
-              className="min-h-[48px] px-4 py-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] text-sm font-semibold hover:bg-[#FEE2E2] flex items-center justify-center gap-2"
+              className="min-h-[52px] px-5 py-3 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] text-sm font-bold hover:bg-[#FEE2E2] flex items-center justify-center gap-2 whitespace-nowrap"
             >
               <Trash2 className="w-4 h-4" />
-              <span>Remove</span>
+              <span>{t('ہٹائیں', 'Remove')}</span>
             </button>
           </div>
         </div>

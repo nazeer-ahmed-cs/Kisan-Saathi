@@ -2,7 +2,7 @@
   "entities": {
     "Consultation": {
       "title": "Consultation",
-      "description": "A Pakistani farmer's crop voice/photo query and cropDoctor diagnosis record.",
+      "description": "A Pakistani farmer's voice/photo query, orchestrated agent outputs, and final Urdu advisor reply.",
       "type": "object",
       "properties": {
         "userId": {
@@ -14,19 +14,25 @@
         },
         "question": {
           "type": "string",
-          "description": "Farmer question understood from voice note or text.",
+          "description": "Transcribed or written farmer question.",
           "minLength": 1,
           "maxLength": 2000
         },
+        "finalReplyUrdu": {
+          "type": "string",
+          "description": "Final checked Urdu advisory reply covering what is wrong, what to do, and when.",
+          "minLength": 1,
+          "maxLength": 4000
+        },
         "crop": {
           "type": "string",
-          "description": "Crop name (Wheat, Cotton, Rice, Mango, or Unsupported/Unknown).",
+          "description": "Crop name or advisory category.",
           "minLength": 1,
           "maxLength": 100
         },
         "problem": {
           "type": "string",
-          "description": "Concise diagnosis of the crop problem.",
+          "description": "Concise diagnosis or summary.",
           "minLength": 1,
           "maxLength": 2500
         },
@@ -41,7 +47,7 @@
         },
         "symptoms_seen": {
           "type": "array",
-          "description": "List of observed visual or reported symptoms (1 to 10 items)."
+          "description": "List of observed visual or reported symptoms (0 to 10 items)."
         },
         "recommended_actions": {
           "type": "array",
@@ -50,6 +56,10 @@
         "needs_expert": {
           "type": "boolean",
           "description": "Whether local agriculture officer inspection is needed."
+        },
+        "agentsCalled": {
+          "type": "array",
+          "description": "List of agent names executed for this query (1 to 10 items)."
         },
         "hasPhoto": {
           "type": "boolean",
@@ -72,6 +82,7 @@
       "required": [
         "userId",
         "question",
+        "finalReplyUrdu",
         "crop",
         "problem",
         "type",
@@ -79,6 +90,7 @@
         "symptoms_seen",
         "recommended_actions",
         "needs_expert",
+        "agentsCalled",
         "hasPhoto",
         "hasAudio",
         "audioDurationSec",
@@ -91,7 +103,7 @@
       "schema": {
         "$ref": "#/entities/Consultation"
       },
-      "description": "Saved cropDoctor consultations owned by individual farmers."
+      "description": "Saved multi-agent consultations owned by individual farmers."
     }
   }
 }

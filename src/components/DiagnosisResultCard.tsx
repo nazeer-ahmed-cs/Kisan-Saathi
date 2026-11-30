@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookmarkCheck,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   HelpCircle,
   Loader2,
   LogIn,
   MessageSquare,
   ShieldAlert,
+  ShieldCheck,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { fetchOrGetCachedTtsUrl, getCachedTtsUrl } from '../lib/ttsPlayer';
+import { pickLang, useLanguage, type LanguageMode } from '../lib/i18n';
 import type { DiagnosisResponse, ProblemType } from '../types/consultation';
 
 interface DiagnosisResultCardProps {
@@ -23,19 +28,39 @@ interface DiagnosisResultCardProps {
   onAskFollowUp: () => void;
 }
 
-const TYPE_LABELS: Record<ProblemType, string> = {
-  disease: 'Disease',
-  pest: 'Pest',
-  nutrient: 'Nutrient Issue',
-  unknown: 'Unknown / Needs Review',
+const TYPE_PAIRS: Record<ProblemType, [string, string]> = {
+  disease: ['بیماری', 'Disease'],
+  pest: ['کیڑا / سنڈی', 'Pest'],
+  nutrient: ['غذائی کمی', 'Nutrient'],
+  unknown: ['مزید جانچ ضروری', 'Unknown'],
 };
 
-function getConfidenceMeta(confidence: number, needsExpert: boolean) {
+const CROP_PAIRS: Record<string, [string, string]> = {
+  Wheat: ['گندم', 'Wheat'],
+  Cotton: ['کپاس', 'Cotton'],
+  Rice: ['دھان', 'Rice'],
+  Mango: ['آم', 'Mango'],
+  'Market Rates': ['منڈی ریٹ', 'Market Rates'],
+  'Field Weather': ['موسم اور کھیت', 'Field Weather'],
+  'General Advisory': ['عمومی زرعی مشورہ', 'General Advisory'],
+};
+
+const AGENT_PAIRS: Record<string, [string, string]> = {
+  transcriber: ['آواز مترجم', 'Transcriber'],
+  router: ['راؤٹر ایجنٹ', 'Router'],
+  cropDoctor: ['فصل ڈاکٹر', 'Crop Doctor'],
+  fieldConditions: ['موسم و کھیت', 'Field Conditions'],
+  marketAgent: ['منڈی ریٹ', 'Market Agent'],
+  advisor: ['اردو مشیر', 'Advisor'],
+  checker: ['حفاظتی نگران', 'Checker'],
+};
+
+function getConfidenceMeta(confidence: number, needsExpert: boolean, lang: LanguageMode) {
   const pct = Math.max(0, Math.min(100, Math.round(confidence * 100)));
   if (!needsExpert && pct >= 75) {
     return {
       pct,
-      label: 'High Confidence',
+      label: pickLang(lang, 'زیادہ اعتماد', 'High Confidence'),
       container: 'bg-[#ECF7F0] border-[#B8DEC6] text-[#0F5C2E]',
       bar: 'bg-[#157A3D]',
       icon: CheckCircle2,
@@ -44,7 +69,10 @@ function getConfidenceMeta(confidence: number, needsExpert: boolean) {
   if (pct < 50 || needsExpert) {
     return {
       pct,
-      label: pct < 50 ? 'Low Confidence' : 'Needs Expert Confirmation',
+      label:
+        pct < 50
+          ? pickLang(lang, 'کم اعتماد', 'Low Confidence')
+          : pickLang(lang, 'ماہر سے تصدیق ضروری', 'Expert Review Needed'),
       container: 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]',
       bar: 'bg-[#B91C1C]',
       icon: HelpCircle,
@@ -52,7 +80,7 @@ function getConfidenceMeta(confidence: number, needsExpert: boolean) {
   }
   return {
     pct,
-    label: 'Medium Confidence',
+    label: pickLang(lang, 'درمیانہ اعتماد', 'Medium Confidence'),
     container: 'bg-[#FEF7EC] border-[#F6D7A7] text-[#92400E]',
     bar: 'bg-[#B45309]',
     icon: AlertCircle,
@@ -68,163 +96,391 @@ export function DiagnosisResultCard({
   onSignInAndSave,
   onAskFollowUp,
 }: DiagnosisResultCardProps) {
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  const { lang, isRtl, showUr, showEn, t } = useLanguage();
+  const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [audioCached, setAudioCached] = useState(() =>
+    Boolean(getCachedTtsUrl(diagnosis.finalReplyUrdu))
+  );
+  const [ttsError, setTtsError] = useState<string | null>(null);
+  const [showTrace, setShowTrace] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    setIsPlaying(false);
+  };
 
   useEffect(() => {
+    setAudioCached(Boolean(getCachedTtsUrl(diagnosis.finalReplyUrdu)));
+    setTtsError(null);
     return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopAudio();
     };
   }, [diagnosis]);
 
-  const handleToggleSpeak = () => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    if (isSpeaking) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
+  const handlePlayReply = async () => {
+    if (isPlaying) {
+      stopAudio();
       return;
     }
+    if (isLoadingAudio) return;
 
-    window.speechSynthesis.cancel();
-    const parts = [
-      `Crop: ${diagnosis.crop}. Category: ${TYPE_LABELS[diagnosis.type]}.`,
-      `Diagnosis: ${diagnosis.problem}`,
-      `Recommended actions: ${diagnosis.recommended_actions.join('. ')}`,
-    ];
+    setTtsError(null);
+    setIsLoadingAudio(true);
 
-    const utterance = new SpeechSynthesisUtterance(parts.join(' '));
-    utterance.lang = 'en-US';
-    utterance.rate = 0.95;
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-    setIsSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    try {
+      const { objectUrl } = await fetchOrGetCachedTtsUrl(diagnosis.finalReplyUrdu);
+      setAudioCached(true);
+
+      const audio = new Audio(objectUrl);
+      audioRef.current = audio;
+      audio.onended = () => {
+        setIsPlaying(false);
+        audioRef.current = null;
+      };
+      audio.onerror = () => {
+        setIsPlaying(false);
+        audioRef.current = null;
+        setTtsError(t('آواز چلانے میں مسئلہ آیا۔ دوبارہ کوشش کریں۔', 'Audio playback failed. Please try again.'));
+      };
+
+      setIsPlaying(true);
+      await audio.play();
+    } catch (err) {
+      setIsPlaying(false);
+      setTtsError(
+        err instanceof Error
+          ? err.message
+          : t('اردو آواز تیار نہیں ہو سکی۔ دوبارہ کوشش کریں۔', 'Could not prepare speech audio. Try again.')
+      );
+    } finally {
+      setIsLoadingAudio(false);
+    }
   };
 
-  const conf = getConfidenceMeta(diagnosis.confidence, diagnosis.needs_expert);
-  const ConfIcon = conf.icon;
-  const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const cropDoc = diagnosis.cropDoctorResult;
+  const conf = cropDoc ? getConfidenceMeta(cropDoc.confidence, cropDoc.needs_expert, lang) : null;
+  const ConfIcon = conf?.icon;
+  const cropPair = CROP_PAIRS[diagnosis.crop];
+  const cropDisplay = cropPair ? t(cropPair[0], cropPair[1]) : diagnosis.crop;
 
   return (
-    <section className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 space-y-5 shadow-sm">
+    <section
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 space-y-5 shadow-sm"
+    >
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#142017]">Crop Doctor Diagnosis</h2>
-          <div className="flex items-center gap-2 text-sm text-[#4A594E] mt-0.5">
-            <span className="font-semibold text-[#142017]">{diagnosis.crop}</span>
+          <h2 className="text-xl font-bold text-[#142017]">
+            {t('کسان ساتھی کا مشورہ', 'Kisan Saathi Advice')}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-[#4A594E] mt-0.5">
+            <span className="font-bold text-[#142017]">{cropDisplay}</span>
+            {cropDoc && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{t(TYPE_PAIRS[cropDoc.type][0], TYPE_PAIRS[cropDoc.type][1])}</span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
-            <span>{TYPE_LABELS[diagnosis.type]}</span>
+            <span className="tabular-nums">
+              {diagnosis.agentsCalled.length} {t('مراحل', 'steps', ' / ')} ({diagnosis.totalDurationMs} ms)
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {canSpeak && (
-            <button
-              type="button"
-              onClick={handleToggleSpeak}
-              className="min-h-[44px] px-4 py-2 rounded-xl border border-[#C6DBC0] bg-[#EEF5EB] text-[#124E2A] font-semibold text-sm flex items-center gap-2 hover:bg-[#E2EFE0] transition-colors whitespace-nowrap shrink-0"
-            >
-              {isSpeaking ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              <span>{isSpeaking ? 'Stop Audio' : 'Read Aloud'}</span>
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={isLoadingAudio}
+            onClick={() => void handlePlayReply()}
+            aria-label={t('جواب سنیں', 'Play reply')}
+            className={`min-h-[56px] px-5 py-2.5 rounded-2xl font-bold flex items-center gap-2.5 transition-colors whitespace-nowrap shrink-0 ${
+              isPlaying
+                ? 'bg-[#B91C1C] hover:bg-[#991B1B] text-white'
+                : 'bg-[#157A3D] hover:bg-[#106130] text-white'
+            } disabled:opacity-60`}
+          >
+            {isLoadingAudio ? (
+              <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+            ) : isPlaying ? (
+              <VolumeX className="w-5 h-5 shrink-0" />
+            ) : (
+              <Volume2 className="w-5 h-5 shrink-0" />
+            )}
+            <span className="text-start">
+              {showUr && (
+                <span className="block text-sm sm:text-base leading-tight">
+                  {isLoadingAudio
+                    ? 'آواز بن رہی ہے...'
+                    : isPlaying
+                      ? 'آواز روکیں'
+                      : audioCached
+                        ? 'جواب سنیں (فوری)'
+                        : 'جواب سنیں'}
+                </span>
+              )}
+              {showEn && (
+                <span
+                  className={`block leading-tight ${
+                    showUr ? 'text-[11px] font-semibold text-white/90' : 'text-sm sm:text-base'
+                  }`}
+                >
+                  {isLoadingAudio
+                    ? 'Generating audio...'
+                    : isPlaying
+                      ? 'Stop Audio'
+                      : audioCached
+                        ? 'Play Reply (Instant)'
+                        : 'Play Reply'}
+                </span>
+              )}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={onAskFollowUp}
-            className="min-h-[44px] px-4 py-2 rounded-xl border border-[#DCE3D7] bg-[#F7F9F6] text-[#142017] font-semibold text-sm flex items-center gap-2 hover:bg-[#EEF2EB] transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[56px] px-4 py-2.5 rounded-2xl border border-[#DCE3D7] bg-[#F7F9F6] text-[#142017] font-bold flex items-center gap-2 hover:bg-[#EEF2EB] transition-colors whitespace-nowrap shrink-0"
           >
-            <MessageSquare className="w-4 h-4 text-[#157A3D]" />
-            <span>Ask Follow-Up</span>
+            <MessageSquare className="w-5 h-5 text-[#157A3D] shrink-0" />
+            <span className="text-start">
+              {showUr && <span className="block text-sm leading-tight">مزید سوال پوچھیں</span>}
+              {showEn && (
+                <span
+                  className={`block leading-tight ${
+                    showUr ? 'text-[11px] text-[#4A594E]' : 'text-sm'
+                  }`}
+                >
+                  Follow-up Chat
+                </span>
+              )}
+            </span>
           </button>
         </div>
       </div>
 
-      {/* Confidence Bar */}
-      <div className={`border rounded-2xl p-4 ${conf.container}`}>
-        <div className="flex items-center justify-between gap-3 mb-2">
-          <div className="flex items-center gap-2 font-bold text-base">
-            <ConfIcon className="w-5 h-5 shrink-0" />
-            <span>{conf.label}</span>
-          </div>
-          <span className="tabular-nums font-bold text-base">{conf.pct}%</span>
+      {ttsError && (
+        <p className="text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-4 py-2.5">
+          {ttsError}
+        </p>
+      )}
+
+      {/* Final Checked Simple Urdu Reply (What is wrong, What to do, When) */}
+      <div className="rounded-2xl bg-[#F4F8F2] border border-[#C9DBC4] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className={`text-base font-bold text-[#0F5C2E] ${showUr ? 'font-urdu' : ''}`}>
+            {t('آسان اردو مشورہ', 'Simple Advice (Urdu)')}
+          </h3>
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F5C2E]">
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span>
+              {diagnosis.checkerRewritten
+                ? t('حفاظتی جانچ کے بعد بہتر بنایا گیا', 'Safety-checked & refined')
+                : t('حفاظتی جانچ مکمل', 'Safety-checked')}
+            </span>
+          </span>
         </div>
-        <div
-          role="progressbar"
-          aria-valuenow={conf.pct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="Diagnosis confidence"
-          className="w-full h-2.5 rounded-full bg-black/10 overflow-hidden"
-        >
-          <div
-            className={`h-full rounded-full transition-all duration-300 ${conf.bar}`}
-            style={{ width: `${conf.pct}%` }}
-          />
+
+        <p dir="rtl" lang="ur" className="text-base sm:text-lg font-medium text-[#142017] font-urdu text-right">
+          {diagnosis.finalReplyUrdu}
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#DCE6D8]">
+          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5">
+            <span className="block text-xs font-bold text-[#4A594E] mb-1">
+              {t('۱. مسئلہ', '1. What is wrong')}
+            </span>
+            <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
+              {diagnosis.whatIsWrongUrdu}
+            </p>
+          </div>
+          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5">
+            <span className="block text-xs font-bold text-[#4A594E] mb-1">
+              {t('۲. کیا کریں', '2. What to do')}
+            </span>
+            <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
+              {diagnosis.whatToDoUrdu}
+            </p>
+          </div>
+          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5">
+            <span className="block text-xs font-bold text-[#4A594E] mb-1">
+              {t('۳. کب کریں', '3. When to act')}
+            </span>
+            <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
+              {diagnosis.whenToDoUrdu}
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Needs Expert Banner */}
-      {diagnosis.needs_expert && (
-        <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 flex items-start gap-3 text-sm text-[#78350F] leading-relaxed">
-          <ShieldAlert className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
+      {/* Crop Doctor Confidence Bar & Structured Details (when cropDoctor was invoked) */}
+      {cropDoc && conf && ConfIcon && (
+        <div className="space-y-4">
+          <div className={`border rounded-2xl p-4 ${conf.container}`}>
+            <div className="flex items-center justify-between gap-3 mb-2">
+              <div className="flex items-center gap-2 font-bold text-sm sm:text-base">
+                <ConfIcon className="w-5 h-5 shrink-0" />
+                <span>
+                  {t('اعتماد', 'Confidence', ' / ')}: {conf.label}
+                </span>
+              </div>
+              <span dir="ltr" className="tabular-nums font-bold text-base">
+                {conf.pct}%
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-valuenow={conf.pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={t('تشخیص پر اعتماد', 'Diagnosis confidence')}
+              className="w-full h-3 rounded-full bg-black/10 overflow-hidden"
+            >
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${conf.bar}`}
+                style={{ width: `${conf.pct}%` }}
+              />
+            </div>
+          </div>
+
+          {cropDoc.needs_expert && (
+            <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 flex items-start gap-3 text-sm text-[#78350F] leading-relaxed">
+              <ShieldAlert className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <strong className="font-bold block">
+                  {t('مقامی محکمہ زراعت کے آفیسر سے معائنہ کروائیں', 'Consult Local Agriculture Officer')}
+                </strong>
+                {showUr && (
+                  <p>
+                    تصویر واضح نہ ہونے یا براہِ راست جانچ کی ضرورت کے باعث کسی بھی دوائی یا سپرے سے پہلے مقامی زرعی آفیسر سے مشورہ ضرور کریں۔
+                  </p>
+                )}
+                {showEn && (
+                  <p dir={isRtl ? 'ltr' : undefined} className="text-xs text-[#92400E] text-start">
+                    Photo may be unclear or crop requires in-person inspection. Confirm treatment with your local agriculture officer before spraying.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="border-b border-[#E8EDE4] pb-4">
+            <h3 className="text-xs font-bold text-[#4A594E] mb-1">
+              {t('فصل ڈاکٹر کی رپورٹ', 'Crop Doctor Report')}
+            </h3>
+            <p dir="auto" className="text-base font-medium text-[#142017] leading-relaxed">
+              {cropDoc.problem}
+            </p>
+          </div>
+
+          <div className="border-b border-[#E8EDE4] pb-4">
+            <h3 className="text-xs font-bold text-[#4A594E] mb-2">
+              {t('دیکھی گئی علامات', 'Symptoms Seen')}
+            </h3>
+            <ul className="space-y-1.5">
+              {cropDoc.symptoms_seen.map((symptom, idx) => (
+                <li
+                  key={idx}
+                  className="text-sm sm:text-base text-[#142017] flex items-start gap-2.5 leading-relaxed"
+                >
+                  <span className="text-[#157A3D] font-bold" aria-hidden="true">
+                    •
+                  </span>
+                  <span dir="auto">{symptom}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
           <div>
-            <strong className="font-bold block mb-0.5">
-              Local Agriculture Officer Review Recommended
-            </strong>
-            <span>
-              Because the photo is unclear, symptoms are uncertain, or the crop needs direct inspection, please consult a local agriculture extension officer before taking treatment action.
-            </span>
+            <h3 className="text-base font-bold text-[#142017] mb-3">
+              {t('تجویز کردہ اقدامات', 'Recommended Actions')}
+            </h3>
+            <ol className="space-y-2.5">
+              {cropDoc.recommended_actions.map((action, index) => (
+                <li key={index} className="flex items-start gap-3">
+                  <span className="w-7 h-7 rounded-full bg-[#157A3D] text-white tabular-nums text-sm font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    {index + 1}
+                  </span>
+                  <span dir="auto" className="text-sm sm:text-base text-[#142017] leading-relaxed">
+                    {action}
+                  </span>
+                </li>
+              ))}
+            </ol>
           </div>
         </div>
       )}
 
-      {/* Question */}
-      <div className="border-b border-[#E8EDE4] pb-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A594E] mb-1">
-          Your Question
+      {/* Transcribed Question */}
+      <div className="border-t border-[#E8EDE4] pt-4">
+        <h3 className="text-xs font-bold text-[#4A594E] mb-1">
+          {t('سمجھا گیا سوال', 'Understood Question')}
         </h3>
-        <p className="text-base text-[#142017] leading-relaxed">{diagnosis.question}</p>
+        <p dir="auto" className="text-sm sm:text-base text-[#142017] leading-relaxed">
+          {diagnosis.question}
+        </p>
       </div>
 
-      {/* Problem Diagnosis */}
-      <div className="border-b border-[#E8EDE4] pb-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A594E] mb-1.5">
-          Problem Identified
-        </h3>
-        <p className="text-lg font-medium text-[#142017] leading-relaxed">{diagnosis.problem}</p>
-      </div>
+      {/* Collapsible "How Kisan Saathi decided" Trace Panel */}
+      <div className="border border-[#DCE3D7] rounded-2xl overflow-hidden bg-[#FAFBF9]">
+        <button
+          type="button"
+          aria-expanded={showTrace}
+          onClick={() => setShowTrace((v) => !v)}
+          className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-start hover:bg-[#F1F5EE] transition-colors"
+        >
+          <div>
+            <span className="text-sm font-bold text-[#142017] block">
+              {t('کسان ساتھی نے فیصلہ کیسے کیا', 'How Kisan Saathi Decided')}
+            </span>
+            <span className="text-xs text-[#4A594E] tabular-nums">
+              {diagnosis.agentTrace.length} {t('ایجنٹ مراحل', 'agent steps', ' / ')} ·{' '}
+              {diagnosis.totalDurationMs} ms
+            </span>
+          </div>
+          {showTrace ? (
+            <ChevronUp className="w-5 h-5 text-[#4A594E] shrink-0" />
+          ) : (
+            <ChevronDown className="w-5 h-5 text-[#4A594E] shrink-0" />
+          )}
+        </button>
 
-      {/* Symptoms Seen */}
-      <div className="border-b border-[#E8EDE4] pb-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A594E] mb-2">
-          Symptoms Observed
-        </h3>
-        <ul className="space-y-1.5">
-          {diagnosis.symptoms_seen.map((symptom, idx) => (
-            <li key={idx} className="text-base text-[#142017] flex items-start gap-2.5 leading-relaxed">
-              <span className="text-[#157A3D] font-bold" aria-hidden="true">
-                •
-              </span>
-              <span>{symptom}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      {/* Recommended Actions */}
-      <div>
-        <h3 className="text-base font-bold text-[#142017] mb-3">Recommended Actions</h3>
-        <ol className="space-y-3">
-          {diagnosis.recommended_actions.map((action, index) => (
-            <li key={index} className="flex items-start gap-3">
-              <span className="w-7 h-7 rounded-full bg-[#157A3D] text-white tabular-nums text-sm font-bold flex items-center justify-center shrink-0 mt-0.5">
-                {index + 1}
-              </span>
-              <span className="text-base text-[#142017] leading-relaxed">{action}</span>
-            </li>
-          ))}
-        </ol>
+        {showTrace && (
+          <div className="border-t border-[#DCE3D7] divide-y divide-[#E8EDE4] bg-white">
+            {diagnosis.agentTrace.map((step, index) => {
+              const agentPair = AGENT_PAIRS[step.agent];
+              const agentName = agentPair ? t(agentPair[0], agentPair[1]) : step.agent;
+              return (
+                <div key={`${step.agent}-${index}`} className="p-4 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[#157A3D]">
+                      {index + 1}. {agentName}
+                    </span>
+                    <span dir="ltr" className="text-xs font-semibold text-[#4A594E] tabular-nums">
+                      {step.durationMs} ms
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#4A594E]">
+                    <strong className="text-[#142017]">{t('ان پٹ', 'Input', ' / ')}: </strong>
+                    <span dir="auto">{step.inputSummary}</span>
+                  </p>
+                  <p className="text-xs text-[#4A594E]">
+                    <strong className="text-[#142017]">{t('نتیجہ', 'Output', ' / ')}: </strong>
+                    <span dir="auto">{step.outputSummary}</span>
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Firestore Save Status */}
@@ -232,21 +488,21 @@ export function DiagnosisResultCard({
         {isSaving ? (
           <div className="flex items-center gap-2 text-sm text-[#4A594E] py-2">
             <Loader2 className="w-4 h-4 animate-spin text-[#157A3D]" />
-            <span>Saving consultation to your farm log...</span>
+            <span>{t('محفوظ ہو رہا ہے...', 'Saving to your farm history...')}</span>
           </div>
         ) : isSaved ? (
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#0F5C2E] py-1">
+          <div className="flex items-center gap-2 text-sm font-bold text-[#0F5C2E] py-1">
             <BookmarkCheck className="w-5 h-5" />
-            <span>Saved to your consultation history</span>
+            <span>{t('آپ کے ریکارڈ میں محفوظ ہو گیا', 'Saved to your farm history')}</span>
           </div>
         ) : !isSignedIn ? (
           <button
             type="button"
             onClick={onSignInAndSave}
-            className="w-full min-h-[52px] px-5 py-3 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] text-[#124E2A] font-bold text-base flex items-center justify-center gap-2.5 hover:bg-[#E2EFE0] transition-colors"
+            className="w-full min-h-[56px] px-5 py-3 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] text-[#124E2A] font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 hover:bg-[#E2EFE0] transition-colors"
           >
-            <LogIn className="w-5 h-5" />
-            <span>Sign in with Google to save this report</span>
+            <LogIn className="w-5 h-5 shrink-0" />
+            <span>{t('محفوظ کرنے کے لیے گوگل لاگ ان کریں', 'Sign in with Google to save')}</span>
           </button>
         ) : null}
 

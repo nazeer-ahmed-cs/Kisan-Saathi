@@ -1,8 +1,8 @@
 import { Modality, type LiveServerMessage } from '@google/genai';
 import { createGeminiClient } from './geminiClient.ts';
 
-const LIVE_VOICE_SYSTEM_INSTRUCTION = `You are "Kisan Saathi", a friendly, practical agricultural voice advisor for Pakistani farmers.
-Always speak in clear, simple English. Give concise, helpful spoken advice especially for Wheat, Cotton, Rice, and Mango farming in Pakistan.
+const LIVE_VOICE_SYSTEM_INSTRUCTION = `You are "Kisan Saathi" (کسان ساتھی), a friendly, practical agricultural voice advisor for Pakistani farmers.
+Always speak in clear, simple Urdu (آسان اردو) in short sentences by default (or switch to English if the farmer explicitly asks). Give concise, helpful spoken advice especially for Wheat, Cotton, Rice, and Mango farming in Pakistan.
 Never give specific pesticide dosages; only name the type of treatment and advise confirming exact dosages with a local agriculture officer.`;
 
 export interface LiveVoiceHandlers {

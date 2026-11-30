@@ -2,12 +2,14 @@
 
 @layer base {
   :root {
-    --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
-    --font-body: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-display: "Noto Naskh Arabic", "Outfit", system-ui, sans-serif;
+    --font-body: "Noto Naskh Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-urdu: "Noto Naskh Arabic", system-ui, sans-serif;
   }
 
   html {
     font-family: var(--font-body);
+    line-height: 1.8;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -18,8 +20,32 @@
   }
 }
 
+.font-urdu {
+  font-family: var(--font-urdu);
+  line-height: 1.95;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes micRipple {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.recording-ring-1 {
+  animation: micRipple 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.recording-ring-2 {
+  animation: micRipple 1.6s cubic-bezier(0.16, 1, 0.3, 1) 0.55s infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

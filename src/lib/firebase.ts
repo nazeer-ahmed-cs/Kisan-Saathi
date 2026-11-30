@@ -139,10 +139,6 @@ export async function saveConsultationToFirestore(
     .filter((s) => s.length > 0)
     .slice(0, FIELD_LIMITS.symptomsMaxCount);
 
-  if (safeSymptoms.length === 0) {
-    safeSymptoms.push('No clear symptoms identified.');
-  }
-
   const safeActions = (
     Array.isArray(diagnosis.recommended_actions) ? diagnosis.recommended_actions : []
   )
@@ -152,6 +148,15 @@ export async function saveConsultationToFirestore(
 
   if (safeActions.length === 0) {
     safeActions.push('Consult your local agriculture officer for field inspection.');
+  }
+
+  const safeAgents = (Array.isArray(diagnosis.agentsCalled) ? diagnosis.agentsCalled : [])
+    .map((a) => clampString(a, FIELD_LIMITS.agentNameMaxLength))
+    .filter((a) => a.length > 0)
+    .slice(0, FIELD_LIMITS.agentsCalledMaxCount);
+
+  if (safeAgents.length === 0) {
+    safeAgents.push('router', 'advisor', 'checker');
   }
 
   const rawConf = Number(diagnosis.confidence);
@@ -166,8 +171,13 @@ export async function saveConsultationToFirestore(
 
   const payload = {
     userId: safeUserId,
-    question: clampString(diagnosis.question, FIELD_LIMITS.questionMax, 'Crop problem inquiry'),
-    crop: clampString(diagnosis.crop, FIELD_LIMITS.cropMax, 'Unknown'),
+    question: clampString(diagnosis.question, FIELD_LIMITS.questionMax, 'Farm inquiry'),
+    finalReplyUrdu: clampString(
+      diagnosis.finalReplyUrdu,
+      FIELD_LIMITS.finalReplyUrduMax,
+      'آپ کے سوال کا جائزہ لے لیا گیا ہے۔'
+    ),
+    crop: clampString(diagnosis.crop, FIELD_LIMITS.cropMax, 'General'),
     problem: clampString(
       diagnosis.problem,
       FIELD_LIMITS.problemMax,
@@ -178,6 +188,7 @@ export async function saveConsultationToFirestore(
     symptoms_seen: safeSymptoms,
     recommended_actions: safeActions,
     needs_expert: Boolean(diagnosis.needs_expert),
+    agentsCalled: safeAgents,
     hasPhoto: Boolean(meta.hasPhoto),
     hasAudio: Boolean(meta.hasAudio),
     audioDurationSec: safeDuration,
@@ -212,7 +223,8 @@ export function subscribeToConsultations(
           id: docSnap.id,
           userId: String(data.userId ?? ''),
           question: String(data.question ?? ''),
-          crop: String(data.crop ?? 'Unknown'),
+          finalReplyUrdu: String(data.finalReplyUrdu ?? ''),
+          crop: String(data.crop ?? 'General'),
           problem: String(data.problem ?? ''),
           type: sanitizeProblemType(String(data.type ?? 'unknown')),
           confidence: Number.isFinite(rawConf) ? Math.max(0, Math.min(1, rawConf)) : 0.5,
@@ -223,6 +235,9 @@ export function subscribeToConsultations(
             ? data.recommended_actions.map((a) => String(a))
             : [],
           needs_expert: Boolean(data.needs_expert),
+          agentsCalled: Array.isArray(data.agentsCalled)
+            ? data.agentsCalled.map((a) => String(a))
+            : [],
           hasPhoto: Boolean(data.hasPhoto),
           hasAudio: Boolean(data.hasAudio),
           audioDurationSec: Number(data.audioDurationSec ?? 0),

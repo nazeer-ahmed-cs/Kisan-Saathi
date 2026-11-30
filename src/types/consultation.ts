@@ -1,6 +1,13 @@
 export type ProblemType = 'disease' | 'pest' | 'nutrient' | 'unknown';
 
-export interface DiagnosisResponse {
+export interface AgentTraceStep {
+  agent: string;
+  inputSummary: string;
+  outputSummary: string;
+  durationMs: number;
+}
+
+export interface CropDoctorDiagnosis {
   question: string;
   crop: string;
   problem: string;
@@ -11,15 +18,46 @@ export interface DiagnosisResponse {
   needs_expert: boolean;
 }
 
+export interface DiagnosisResponse {
+  question: string;
+  crop: string;
+  problem: string;
+  type: ProblemType;
+  confidence: number; // 0 to 1
+  symptoms_seen: string[];
+  recommended_actions: string[];
+  needs_expert: boolean;
+  whatIsWrongUrdu: string;
+  whatToDoUrdu: string;
+  whenToDoUrdu: string;
+  finalReplyUrdu: string;
+  checkerRewritten: boolean;
+  checkerIssues: string[];
+  agentsCalled: string[];
+  agentTrace: AgentTraceStep[];
+  totalDurationMs: number;
+  cropDoctorResult: CropDoctorDiagnosis | null;
+}
+
 export interface ConsultationInputMeta {
   hasPhoto: boolean;
   hasAudio: boolean;
   audioDurationSec: number;
 }
 
-export interface SavedConsultation extends DiagnosisResponse, ConsultationInputMeta {
+export interface SavedConsultation extends ConsultationInputMeta {
   id: string;
   userId: string;
+  question: string;
+  finalReplyUrdu: string;
+  crop: string;
+  problem: string;
+  type: ProblemType;
+  confidence: number;
+  symptoms_seen: string[];
+  recommended_actions: string[];
+  needs_expert: boolean;
+  agentsCalled: string[];
   createdAtMs: number;
 }
 
@@ -29,11 +67,14 @@ export interface SavedConsultation extends DiagnosisResponse, ConsultationInputM
 export const FIELD_LIMITS = {
   userIdMax: 128,
   questionMax: 2000,
+  finalReplyUrduMax: 4000,
   cropMax: 100,
   problemMax: 2500,
   symptomsMaxCount: 10,
   symptomMaxLength: 350,
   actionsMaxCount: 10,
   actionMaxLength: 500,
+  agentsCalledMaxCount: 10,
+  agentNameMaxLength: 60,
   audioDurationMaxSec: 300,
 } as const;

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, MicOff, Phone, PhoneOff, Radio } from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
 
 interface TranscriptTurn {
   id: string;
@@ -40,6 +41,7 @@ function base64Pcm16ToFloat32(base64: string): Float32Array {
 }
 
 export function LiveVoiceAdvisor() {
+  const { isRtl, showUr, showEn, t } = useLanguage();
   const [status, setStatus] = useState<CallStatus>('idle');
   const [isMuted, setIsMuted] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -185,7 +187,12 @@ export function LiveVoiceAdvisor() {
     setStatus('connecting');
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setErrorMsg('Live voice conversation requires microphone access in a supported browser.');
+      setErrorMsg(
+        t(
+          'لائیو بات چیت کے لیے مائیکروفون ضروری ہے۔',
+          'Microphone access is required for live voice chat.'
+        )
+      );
       setStatus('idle');
       return;
     }
@@ -267,7 +274,9 @@ export function LiveVoiceAdvisor() {
       };
 
       ws.onerror = () => {
-        setErrorMsg('Connection to live voice advisor was interrupted.');
+        setErrorMsg(
+          t('لائیو آواز کا رابطہ منقطع ہو گیا۔', 'Live voice connection was interrupted.')
+        );
         cleanupCall();
       };
 
@@ -277,34 +286,50 @@ export function LiveVoiceAdvisor() {
     } catch (err) {
       cleanupCall();
       if (err instanceof Error && err.name === 'NotAllowedError') {
-        setErrorMsg('Microphone permission is required for live voice conversations.');
+        setErrorMsg(
+          t(
+            'مائیکروفون کی اجازت ضروری ہے۔',
+            'Microphone permission is required for live voice advice.'
+          )
+        );
       } else {
-        setErrorMsg('Could not start live voice session. Please try again.');
+        setErrorMsg(
+          t(
+            'لائیو کال شروع نہیں ہو سکی۔ دوبارہ کوشش کریں۔',
+            'Could not start live voice session. Please try again.'
+          )
+        );
       }
     }
   };
 
   return (
-    <section className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 space-y-5">
+    <section
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 space-y-5"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg sm:text-xl font-bold text-[#142017]">
-            Live Voice Conversation
+            {t('لائیو صوتی مشورہ', 'Live Voice Advisor')}
           </h2>
-          <p className="text-sm text-[#4A594E] mt-0.5">
-            Speak directly with Kisan Saathi in real time and hear instant spoken advice
+          <p className="text-xs sm:text-sm text-[#4A594E] mt-0.5">
+            {t(
+              'کسان ساتھی سے براہِ راست اردو یا انگریزی میں بات کریں',
+              'Speak directly & hear instant guidance in Urdu or English'
+            )}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#4A594E]">
+        <div className="flex items-center gap-2 text-xs font-bold text-[#4A594E]">
           {status === 'live' && (
             <span className="inline-flex items-center gap-1.5 text-[#157A3D]">
               <Radio className="w-4 h-4 animate-pulse" />
-              <span>Live Connected</span>
+              <span>{t('لائیو رابطہ جاری', 'Live Connected')}</span>
             </span>
           )}
-          {status === 'connecting' && <span>Connecting...</span>}
-          {status === 'idle' && <span>Ready</span>}
+          {status === 'connecting' && <span>{t('رابطہ ہو رہا ہے...', 'Connecting...')}</span>}
+          {status === 'idle' && <span>{t('تیار ہے', 'Ready')}</span>}
         </div>
       </div>
 
@@ -313,17 +338,27 @@ export function LiveVoiceAdvisor() {
         <button
           type="button"
           onClick={startLiveSession}
-          className="w-full min-h-[104px] rounded-2xl bg-[#157A3D] hover:bg-[#106130] text-white px-6 py-5 flex flex-col items-center justify-center gap-3 shadow-sm active:scale-[0.99] transition-all"
+          className="w-full min-h-[156px] rounded-3xl bg-[#157A3D] hover:bg-[#106130] text-white px-6 py-6 flex flex-col items-center justify-center gap-3.5 shadow-sm active:scale-[0.99] transition-all"
         >
-          <div className="w-14 h-14 rounded-2xl bg-white/15 flex items-center justify-center">
-            <Phone className="w-7 h-7" />
+          <div className="w-16 h-16 rounded-full bg-white/15 flex items-center justify-center">
+            <Phone className="w-8 h-8" />
           </div>
-          <div className="text-center">
-            <span className="block text-lg sm:text-xl font-bold">
-              Start Live Voice Call
-            </span>
-            <span className="block text-sm text-white/85 mt-0.5">
-              Talk hands-free about your crop symptoms, weather, or spray timing
+          <div className="text-center space-y-1">
+            {showUr && <span className="block text-xl font-bold">لائیو وائس کال شروع کریں</span>}
+            {showEn && (
+              <span
+                className={`block ${
+                  showUr ? 'text-sm font-semibold text-white/95' : 'text-xl font-bold'
+                }`}
+              >
+                Start Live Voice Call
+              </span>
+            )}
+            <span className="block text-xs text-white/85 pt-0.5">
+              {t(
+                'فصل کی بیماری، موسم یا سپرے کے وقت کے بارے میں بات کریں',
+                'Talk directly in Urdu or English about crops, weather, or spraying'
+              )}
             </span>
           </div>
         </button>
@@ -331,23 +366,34 @@ export function LiveVoiceAdvisor() {
         <div className="rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] p-4 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#157A3D] text-white flex items-center justify-center">
-                {status === 'connecting' ? (
-                  <Loader2 className="w-6 h-6 animate-spin" />
-                ) : (
-                  <Mic className="w-6 h-6" />
+              <div className="relative w-14 h-14 flex items-center justify-center">
+                {status === 'live' && !isMuted && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-[#157A3D]/30 recording-ring-1 pointer-events-none"
+                  />
                 )}
+                <div className="relative z-10 w-12 h-12 rounded-full bg-[#157A3D] text-white flex items-center justify-center">
+                  {status === 'connecting' ? (
+                    <Loader2 className="w-6 h-6 animate-spin" />
+                  ) : (
+                    <Mic className="w-6 h-6" />
+                  )}
+                </div>
               </div>
               <div>
-                <p className="text-base font-bold text-[#142017]">
+                <p className="text-sm sm:text-base font-bold text-[#142017]">
                   {status === 'connecting'
-                    ? 'Connecting to Kisan Saathi...'
+                    ? t('رابطہ ہو رہا ہے...', 'Connecting to Kisan Saathi...')
                     : isMuted
-                      ? 'Microphone Muted'
-                      : 'Listening — Speak Now'}
+                      ? t('مائیکروفون بند ہے', 'Microphone muted')
+                      : t('سن رہے ہیں — اب بولیں', 'Listening — Speak now')}
                 </p>
                 <p className="text-xs text-[#4A594E]">
-                  Interrupt anytime by speaking naturally
+                  {t(
+                    'آپ کسی بھی وقت بول کر سوال بدل سکتے ہیں',
+                    'Speak naturally, interrupt anytime'
+                  )}
                 </p>
               </div>
             </div>
@@ -358,23 +404,27 @@ export function LiveVoiceAdvisor() {
               type="button"
               disabled={status !== 'live'}
               onClick={() => setIsMuted((m) => !m)}
-              className={`min-h-[52px] px-4 py-3 rounded-xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors ${
+              className={`min-h-[56px] px-4 py-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                 isMuted
                   ? 'bg-[#FEF7EC] border border-[#F6D7A7] text-[#92400E]'
                   : 'bg-white border border-[#DCE3D7] text-[#142017] hover:bg-[#F3F6F0]'
               }`}
             >
               {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-              <span>{isMuted ? 'Unmute Mic' : 'Mute Mic'}</span>
+              <span>
+                {isMuted
+                  ? t('مائیک کھولیں', 'Unmute', ' / ')
+                  : t('مائیک بند', 'Mute', ' / ')}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={cleanupCall}
-              className="min-h-[52px] px-4 py-3 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
+              className="min-h-[56px] px-4 py-3 rounded-2xl bg-[#B91C1C] hover:bg-[#991B1B] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
               <PhoneOff className="w-5 h-5" />
-              <span>End Call</span>
+              <span>{t('کال ختم', 'End Call', ' / ')}</span>
             </button>
           </div>
         </div>
@@ -389,10 +439,21 @@ export function LiveVoiceAdvisor() {
       {/* Live Transcript Log */}
       <div className="rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-4 min-h-[200px] max-h-[320px] overflow-y-auto space-y-3">
         {turns.length === 0 ? (
-          <div className="h-full min-h-[160px] flex items-center justify-center text-center text-sm text-[#6E7D72] px-4">
-            {status === 'live'
-              ? 'Speak your question aloud. Live conversation captions will appear here.'
-              : 'Tap "Start Live Voice Call" above to have a real-time spoken conversation.'}
+          <div className="h-full min-h-[160px] flex flex-col items-center justify-center text-center text-sm text-[#6E7D72] px-4 gap-1">
+            {showUr && (
+              <p>
+                {status === 'live'
+                  ? 'اپنا سوال اونچی آواز میں بولیں۔ گفتگو کی تحریر یہاں ظاہر ہو گی۔'
+                  : 'براہِ راست آواز میں بات کرنے کے لیے اوپر "لائیو وائس کال شروع کریں" دبائیں۔'}
+              </p>
+            )}
+            {showEn && (
+              <p dir={isRtl ? 'ltr' : undefined} className={showUr ? 'text-xs' : 'text-sm'}>
+                {status === 'live'
+                  ? 'Speak clearly — live transcripts will appear here.'
+                  : 'Tap "Start Live Voice Call" above to begin speaking.'}
+              </p>
+            )}
           </div>
         ) : (
           turns.map((turn) => (
@@ -402,10 +463,13 @@ export function LiveVoiceAdvisor() {
                 turn.speaker === 'farmer' ? 'items-end' : 'items-start'
               }`}
             >
-              <span className="text-xs font-semibold text-[#6E7D72] mb-1">
-                {turn.speaker === 'farmer' ? 'You' : 'Kisan Saathi'}
+              <span className="text-xs font-bold text-[#6E7D72] mb-1">
+                {turn.speaker === 'farmer'
+                  ? t('آپ', 'You')
+                  : t('کسان ساتھی', 'Kisan Saathi')}
               </span>
               <div
+                dir="auto"
                 className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                   turn.speaker === 'farmer'
                     ? 'bg-[#157A3D] text-white'

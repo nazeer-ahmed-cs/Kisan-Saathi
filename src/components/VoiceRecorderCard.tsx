@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, Pause, Play, RotateCcw, Square, Trash2, Keyboard } from 'lucide-react';
+import { Keyboard, Mic, Pause, Play, RotateCcw, Square, Trash2 } from 'lucide-react';
+import { useLanguage } from '../lib/i18n';
 
 export interface RecordedAudio {
   base64: string;
@@ -48,12 +49,13 @@ export function VoiceRecorderCard({
   onTextQuestionChange,
   disabled = false,
 }: VoiceRecorderCardProps) {
+  const { isRtl, showUr, showEn, t } = useLanguage();
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showTextBox, setShowTextBox] = useState(false);
-  const [audioBars, setAudioBars] = useState<number[]>([20, 28, 35, 24, 30, 22, 26]);
+  const [audioBars, setAudioBars] = useState<number[]>([22, 34, 42, 28, 36, 26, 30]);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -102,7 +104,12 @@ export function VoiceRecorderCard({
     setMicError(null);
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setMicError('Microphone recording is not available in this browser. You can type your question below.');
+      setMicError(
+        t(
+          'اس براؤزر میں مائیکروفون دستیاب نہیں ہے۔ نیچے سوال لکھیں۔',
+          'Microphone recording is not supported here. Type your question below.'
+        )
+      );
       setShowTextBox(true);
       return;
     }
@@ -137,7 +144,12 @@ export function VoiceRecorderCard({
         cleanupRecordingResources();
 
         if (blob.size < 200) {
-          setMicError('Recording was too short. Please tap and speak clearly.');
+          setMicError(
+            t(
+              'آواز بہت مختصر تھی۔ دوبارہ دبا کر واضح بولیں۔',
+              'Recording was too short. Please tap and speak clearly.'
+            )
+          );
           return;
         }
 
@@ -146,7 +158,9 @@ export function VoiceRecorderCard({
           const dataUrl = typeof reader.result === 'string' ? reader.result : '';
           const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
           if (!base64) {
-            setMicError('Could not save audio recording. Please try again.');
+            setMicError(
+              t('آواز محفوظ نہیں ہو سکی۔ دوبارہ کوشش کریں۔', 'Could not save audio. Please try again.')
+            );
             return;
           }
           if (recordedAudio?.objectUrl) {
@@ -180,7 +194,7 @@ export function VoiceRecorderCard({
             analyser.getByteFrequencyData(dataArray);
             const nextBars = [0, 1, 2, 3, 4, 5, 6].map((idx) => {
               const val = dataArray[idx % dataArray.length] || 0;
-              return Math.max(18, Math.min(100, Math.round((val / 255) * 100)));
+              return Math.max(20, Math.min(100, Math.round((val / 255) * 100)));
             });
             setAudioBars(nextBars);
             rafRef.current = window.requestAnimationFrame(updateBars);
@@ -208,10 +222,18 @@ export function VoiceRecorderCard({
       setIsRecording(false);
       if (err instanceof Error && err.name === 'NotAllowedError') {
         setMicError(
-          'Microphone permission was denied. Allow mic access in your browser or type your question below.'
+          t(
+            'مائیکروفون کی اجازت نہیں ملی۔ اجازت دیں یا نیچے لکھیں۔',
+            'Microphone permission denied. Allow mic access or type below.'
+          )
         );
       } else {
-        setMicError('Could not start microphone. You can type your question below instead.');
+        setMicError(
+          t(
+            'مائیکروفون شروع نہیں ہو سکا۔ نیچے سوال لکھیں۔',
+            'Could not start microphone. You can type your question below.'
+          )
+        );
       }
       setShowTextBox(true);
     }
@@ -242,22 +264,33 @@ export function VoiceRecorderCard({
 
   return (
     <section className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-3 mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <h2 className="text-lg sm:text-xl font-bold text-[#142017]">
-            1. Record Your Question
+            {t('۱. اپنا سوال بول کر ریکارڈ کریں', '1. Record Your Question')}
           </h2>
-          <p className="text-sm text-[#4A594E] mt-0.5">
-            Speak about your crop issue in English or Urdu
-          </p>
+          {showUr && (
+            <p className="text-sm text-[#4A594E] mt-0.5">
+              فصل کی بیماری، کیڑے، موسم یا منڈی ریٹ کے بارے میں اردو یا انگریزی میں پوچھیں
+            </p>
+          )}
+          {showEn && (
+            <p dir={isRtl ? 'ltr' : undefined} className="text-xs text-[#6E7D72] text-start mt-0.5">
+              Ask in Urdu or English about crop disease, pests, weather, or market prices
+            </p>
+          )}
         </div>
         <button
           type="button"
           onClick={() => setShowTextBox((v) => !v)}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DCE3D7] text-sm font-medium text-[#2F4034] hover:bg-[#F3F6F0] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+          className="min-h-[48px] px-4 py-2 rounded-2xl border border-[#DCE3D7] bg-[#F7F9F6] text-xs sm:text-sm font-semibold text-[#142017] hover:bg-[#EEF2EB] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
         >
-          <Keyboard className="w-4 h-4" />
-          <span>{showTextBox ? 'Hide Text' : 'Type Instead'}</span>
+          <Keyboard className="w-4 h-4 text-[#157A3D]" />
+          <span>
+            {showTextBox
+              ? t('لکھائی چھپائیں', 'Hide', ' / ')
+              : t('لکھ کر پوچھیں', 'Type', ' / ')}
+          </span>
         </button>
       </div>
 
@@ -267,80 +300,125 @@ export function VoiceRecorderCard({
           onClick={isRecording ? stopRecording : startRecording}
           disabled={disabled}
           aria-pressed={isRecording}
-          className={`w-full min-h-[104px] rounded-2xl px-6 py-5 flex flex-col items-center justify-center gap-3 transition-all active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#157A3D] ${
+          aria-label={
+            isRecording
+              ? t('ریکارڈنگ بند کریں', 'Stop recording')
+              : t('آواز ریکارڈ کرنے کے لیے دبائیں', 'Tap to record voice')
+          }
+          className={`w-full min-h-[188px] rounded-3xl px-6 py-6 flex flex-col items-center justify-center gap-4 transition-transform active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#157A3D] ${
             isRecording
               ? 'bg-[#B91C1C] text-white shadow-sm'
               : 'bg-[#157A3D] hover:bg-[#106130] text-white shadow-sm'
           } disabled:opacity-50`}
         >
+          {/* Large Tactile Mic Emblem with Concentric Recording Ripple Animation */}
+          <div className="relative flex items-center justify-center w-24 h-24">
+            {isRecording && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full bg-white/30 recording-ring-1 pointer-events-none"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full bg-white/25 recording-ring-2 pointer-events-none"
+                />
+              </>
+            )}
+            <span
+              className={`relative z-10 w-20 h-20 rounded-full flex items-center justify-center transition-transform duration-200 ${
+                isRecording ? 'bg-white text-[#B91C1C] scale-105' : 'bg-white/20 text-white'
+              }`}
+            >
+              {isRecording ? <Square className="w-9 h-9 fill-current" /> : <Mic className="w-10 h-10" />}
+            </span>
+          </div>
+
           {isRecording ? (
-            <>
-              <div className="flex items-center gap-3">
-                <span className="w-3 h-3 rounded-full bg-white animate-pulse" aria-hidden="true" />
-                <Square className="w-6 h-6 fill-current" />
+            <div className="flex flex-col items-center gap-2.5 text-center">
+              {showUr && (
                 <span className="text-lg sm:text-xl font-bold">
-                  Tap to Stop Recording
+                  ریکارڈنگ جاری ہے — بند کرنے کے لیے دبائیں
                 </span>
-              </div>
+              )}
+              {showEn && (
+                <span className={showUr ? 'text-xs sm:text-sm text-white/90' : 'text-lg sm:text-xl font-bold'}>
+                  Recording active — Tap to stop
+                </span>
+              )}
               <div className="flex items-center gap-4">
-                <div className="flex items-end gap-1 h-7" aria-hidden="true">
+                <div className="flex items-end gap-1.5 h-8" aria-hidden="true">
                   {audioBars.map((height, i) => (
                     <span
                       key={i}
-                      className="w-1.5 rounded-full bg-white/90 transition-all duration-100"
+                      className="w-2 rounded-full bg-white/95 transition-transform duration-100"
                       style={{ height: `${height}%` }}
                     />
                   ))}
                 </div>
-                <span className="tabular-nums text-base font-bold bg-black/20 px-3 py-1 rounded-lg">
+                <span
+                  dir="ltr"
+                  className="tabular-nums text-base font-bold bg-black/25 px-3.5 py-1 rounded-xl"
+                >
                   {formatSeconds(elapsedSec)}
                 </span>
               </div>
-            </>
+            </div>
           ) : (
-            <>
-              <div className="w-14 h-14 rounded-2xl bg-white/15 flex items-center justify-center">
-                <Mic className="w-8 h-8" />
-              </div>
-              <div className="text-center">
-                <span className="block text-lg sm:text-xl font-bold">
-                  Tap to Record Voice Note
+            <div className="text-center space-y-1">
+              {showUr && (
+                <span className="block text-xl sm:text-2xl font-bold">
+                  بولنے کے لیے بڑا مائیک دبائیں
                 </span>
-                <span className="block text-sm text-white/85 mt-1">
-                  Describe symptoms, crop type, and recent weather or watering
+              )}
+              {showEn && (
+                <span
+                  className={`block ${
+                    showUr
+                      ? 'text-sm sm:text-base font-semibold text-white/95'
+                      : 'text-xl sm:text-2xl font-bold'
+                  }`}
+                >
+                  Tap Big Mic to Speak
                 </span>
-              </div>
-            </>
+              )}
+              <span className="block text-xs sm:text-sm text-white/85 pt-0.5">
+                {t(
+                  'فصل، پتے کی علامات، سپرے یا منڈی ریٹ',
+                  'Ask about crop, symptoms, spray or mandi rates'
+                )}
+              </span>
+            </div>
           )}
         </button>
       ) : (
-        <div className="bg-[#F3F7F0] border border-[#C9DBC4] rounded-2xl p-4 flex flex-col gap-3">
+        <div className="bg-[#F3F7F0] border border-[#C9DBC4] rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
           <audio
             ref={audioElementRef}
             src={recordedAudio.objectUrl}
             onEnded={() => setIsPlaying(false)}
             className="hidden"
           />
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={handleTogglePlay}
                 disabled={disabled}
-                className="min-h-[48px] min-w-[48px] px-4 rounded-xl bg-[#157A3D] text-white font-semibold flex items-center justify-center gap-2 hover:bg-[#106130] transition-colors"
+                className="min-h-[52px] min-w-[126px] px-4 rounded-2xl bg-[#157A3D] text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 hover:bg-[#106130] transition-colors whitespace-nowrap"
               >
                 {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
-                <span>{isPlaying ? 'Pause' : 'Play'}</span>
+                <span>{isPlaying ? t('روکیں', 'Pause', ' / ') : t('سنیں', 'Play', ' / ')}</span>
               </button>
               <div className="text-sm text-[#142017]">
-                <span className="block font-semibold">Voice note recorded</span>
-                <span className="tabular-nums text-xs text-[#4A594E]">
+                <span className="block font-bold">{t('آواز ریکارڈ ہو گئی', 'Voice recorded')}</span>
+                <span dir="ltr" className="tabular-nums text-xs text-[#4A594E] inline-block">
                   {formatSeconds(recordedAudio.durationSec)}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -348,20 +426,20 @@ export function VoiceRecorderCard({
                   void startRecording();
                 }}
                 disabled={disabled}
-                aria-label="Re-record voice note"
-                className="min-h-[48px] px-3 rounded-xl border border-[#DCE3D7] bg-white text-[#142017] text-sm font-medium hover:bg-[#F3F6F0] flex items-center gap-1.5"
+                aria-label={t('دوبارہ ریکارڈ کریں', 'Re-record')}
+                className="min-h-[52px] px-4 rounded-2xl border border-[#DCE3D7] bg-white text-[#142017] text-xs sm:text-sm font-semibold hover:bg-[#F3F6F0] flex items-center gap-2 whitespace-nowrap"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span className="hidden sm:inline">Re-record</span>
+                <span>{t('دوبارہ', 'Re-record', ' / ')}</span>
               </button>
               <button
                 type="button"
                 onClick={handleClearAudio}
                 disabled={disabled}
-                aria-label="Delete voice note"
-                className="min-h-[48px] min-w-[48px] px-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] text-sm font-medium hover:bg-[#FEE2E2] flex items-center justify-center"
+                aria-label={t('آواز حذف کریں', 'Delete recording')}
+                className="min-h-[52px] min-w-[52px] px-4 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] text-sm font-semibold hover:bg-[#FEE2E2] flex items-center justify-center"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-5 h-5" />
               </button>
             </div>
           </div>
@@ -378,9 +456,9 @@ export function VoiceRecorderCard({
         <div className="mt-4">
           <label
             htmlFor="farmer-text-question"
-            className="block text-sm font-semibold text-[#142017] mb-2"
+            className="block text-sm font-bold text-[#142017] mb-2"
           >
-            Type your question (optional)
+            {t('اپنا سوال لکھیں (اختیاری)', 'Type your question (optional)')}
           </label>
           <textarea
             id="farmer-text-question"
@@ -388,7 +466,10 @@ export function VoiceRecorderCard({
             disabled={disabled}
             value={textQuestion}
             onChange={(e) => onTextQuestionChange(e.target.value)}
-            placeholder="Example: My wheat leaves are turning yellow at the tips after recent irrigation..."
+            placeholder={t(
+              'مثال: گندم کے پتوں پر زرد دھاریاں ہیں، کیا آج سپرے کر سکتے ہیں؟',
+              'e.g., Yellow stripes on my wheat leaves, can I spray today?'
+            )}
             className="w-full rounded-2xl border border-[#CED7CA] bg-[#FAFBF9] px-4 py-3 text-base text-[#142017] placeholder:text-[#6E7D72] focus:outline-none focus:ring-2 focus:ring-[#157A3D] focus:border-[#157A3D]"
           />
         </div>
