@@ -26,15 +26,14 @@ service cloud.firestore {
     function isValidConsultation(data) {
       return data.keys().hasAll([
           'userId',
-          'questionUrdu',
-          'cropType',
-          'photoSummaryUrdu',
-          'diagnosisUrdu',
-          'treatmentSteps',
-          'confidenceLevel',
-          'confidenceLabelUrdu',
-          'confidencePercent',
-          'warningUrdu',
+          'question',
+          'crop',
+          'problem',
+          'type',
+          'confidence',
+          'symptoms_seen',
+          'recommended_actions',
+          'needs_expert',
           'hasPhoto',
           'hasAudio',
           'audioDurationSec',
@@ -42,15 +41,14 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'userId',
-          'questionUrdu',
-          'cropType',
-          'photoSummaryUrdu',
-          'diagnosisUrdu',
-          'treatmentSteps',
-          'confidenceLevel',
-          'confidenceLabelUrdu',
-          'confidencePercent',
-          'warningUrdu',
+          'question',
+          'crop',
+          'problem',
+          'type',
+          'confidence',
+          'symptoms_seen',
+          'recommended_actions',
+          'needs_expert',
           'hasPhoto',
           'hasAudio',
           'audioDurationSec',
@@ -61,32 +59,32 @@ service cloud.firestore {
         && data.userId.size() <= 128
         && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.userId == request.auth.uid
-        && data.questionUrdu is string
-        && data.questionUrdu.size() >= 1
-        && data.questionUrdu.size() <= 2000
-        && data.cropType is string
-        && data.cropType.size() >= 1
-        && data.cropType.size() <= 100
-        && data.photoSummaryUrdu is string
-        && data.photoSummaryUrdu.size() <= 1000
-        && data.diagnosisUrdu is string
-        && data.diagnosisUrdu.size() >= 1
-        && data.diagnosisUrdu.size() <= 4000
-        && data.treatmentSteps is list
-        && data.treatmentSteps.size() >= 1
-        && data.treatmentSteps.size() <= 10
-        && data.treatmentSteps[0] is string
-        && data.treatmentSteps[0].size() >= 1
-        && data.treatmentSteps[0].size() <= 500
-        && data.confidenceLevel in ['high', 'medium', 'low']
-        && data.confidenceLabelUrdu is string
-        && data.confidenceLabelUrdu.size() >= 1
-        && data.confidenceLabelUrdu.size() <= 60
-        && data.confidencePercent is int
-        && data.confidencePercent >= 0
-        && data.confidencePercent <= 100
-        && data.warningUrdu is string
-        && data.warningUrdu.size() <= 1000
+        && data.question is string
+        && data.question.size() >= 1
+        && data.question.size() <= 2000
+        && data.crop is string
+        && data.crop.size() >= 1
+        && data.crop.size() <= 100
+        && data.problem is string
+        && data.problem.size() >= 1
+        && data.problem.size() <= 2500
+        && data.type in ['disease', 'pest', 'nutrient', 'unknown']
+        && data.confidence is number
+        && data.confidence >= 0
+        && data.confidence <= 1
+        && data.symptoms_seen is list
+        && data.symptoms_seen.size() >= 1
+        && data.symptoms_seen.size() <= 10
+        && data.symptoms_seen[0] is string
+        && data.symptoms_seen[0].size() >= 1
+        && data.symptoms_seen[0].size() <= 350
+        && data.recommended_actions is list
+        && data.recommended_actions.size() >= 1
+        && data.recommended_actions.size() <= 10
+        && data.recommended_actions[0] is string
+        && data.recommended_actions[0].size() >= 1
+        && data.recommended_actions[0].size() <= 500
+        && data.needs_expert is bool
         && data.hasPhoto is bool
         && data.hasAudio is bool
         && data.audioDurationSec is int

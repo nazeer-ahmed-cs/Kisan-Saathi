@@ -7,10 +7,11 @@ import {
   Loader2,
   LogIn,
   MessageSquare,
+  ShieldAlert,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { ConfidenceLevel, DiagnosisResponse } from '../types/consultation';
+import type { DiagnosisResponse, ProblemType } from '../types/consultation';
 
 interface DiagnosisResultCardProps {
   diagnosis: DiagnosisResponse;
@@ -22,22 +23,36 @@ interface DiagnosisResultCardProps {
   onAskFollowUp: () => void;
 }
 
-function getConfidenceStyle(level: ConfidenceLevel) {
-  if (level === 'high') {
+const TYPE_LABELS: Record<ProblemType, string> = {
+  disease: 'Disease',
+  pest: 'Pest',
+  nutrient: 'Nutrient Issue',
+  unknown: 'Unknown / Needs Review',
+};
+
+function getConfidenceMeta(confidence: number, needsExpert: boolean) {
+  const pct = Math.max(0, Math.min(100, Math.round(confidence * 100)));
+  if (!needsExpert && pct >= 75) {
     return {
+      pct,
+      label: 'High Confidence',
       container: 'bg-[#ECF7F0] border-[#B8DEC6] text-[#0F5C2E]',
       bar: 'bg-[#157A3D]',
       icon: CheckCircle2,
     };
   }
-  if (level === 'low') {
+  if (pct < 50 || needsExpert) {
     return {
+      pct,
+      label: pct < 50 ? 'Low Confidence' : 'Needs Expert Confirmation',
       container: 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]',
       bar: 'bg-[#B91C1C]',
       icon: HelpCircle,
     };
   }
   return {
+    pct,
+    label: 'Medium Confidence',
     container: 'bg-[#FEF7EC] border-[#F6D7A7] text-[#92400E]',
     bar: 'bg-[#B45309]',
     icon: AlertCircle,
@@ -73,11 +88,10 @@ export function DiagnosisResultCard({
 
     window.speechSynthesis.cancel();
     const parts = [
-      `Crop: ${diagnosis.cropType}.`,
-      `Diagnosis: ${diagnosis.diagnosisUrdu}`,
-      `Recommended steps: ${diagnosis.treatmentSteps.join('. ')}`,
-      diagnosis.warningUrdu ? `Important safety note: ${diagnosis.warningUrdu}` : '',
-    ].filter(Boolean);
+      `Crop: ${diagnosis.crop}. Category: ${TYPE_LABELS[diagnosis.type]}.`,
+      `Diagnosis: ${diagnosis.problem}`,
+      `Recommended actions: ${diagnosis.recommended_actions.join('. ')}`,
+    ];
 
     const utterance = new SpeechSynthesisUtterance(parts.join(' '));
     utterance.lang = 'en-US';
@@ -88,7 +102,7 @@ export function DiagnosisResultCard({
     window.speechSynthesis.speak(utterance);
   };
 
-  const conf = getConfidenceStyle(diagnosis.confidenceLevel);
+  const conf = getConfidenceMeta(diagnosis.confidence, diagnosis.needs_expert);
   const ConfIcon = conf.icon;
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
@@ -96,10 +110,12 @@ export function DiagnosisResultCard({
     <section className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 space-y-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#142017]">Crop Diagnosis & Advice</h2>
-          <p className="text-sm text-[#4A594E] mt-0.5">
-            Crop: <strong className="text-[#142017]">{diagnosis.cropType}</strong>
-          </p>
+          <h2 className="text-xl font-bold text-[#142017]">Crop Doctor Diagnosis</h2>
+          <div className="flex items-center gap-2 text-sm text-[#4A594E] mt-0.5">
+            <span className="font-semibold text-[#142017]">{diagnosis.crop}</span>
+            <span aria-hidden="true">·</span>
+            <span>{TYPE_LABELS[diagnosis.type]}</span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -124,75 +140,92 @@ export function DiagnosisResultCard({
         </div>
       </div>
 
-      {/* Confidence Meter */}
+      {/* Confidence Bar */}
       <div className={`border rounded-2xl p-4 ${conf.container}`}>
         <div className="flex items-center justify-between gap-3 mb-2">
           <div className="flex items-center gap-2 font-bold text-base">
             <ConfIcon className="w-5 h-5 shrink-0" />
-            <span>{diagnosis.confidenceLabelUrdu}</span>
+            <span>{conf.label}</span>
           </div>
-          <span className="tabular-nums font-bold text-base">
-            {diagnosis.confidencePercent}%
-          </span>
+          <span className="tabular-nums font-bold text-base">{conf.pct}%</span>
         </div>
-        <div className="w-full h-2.5 rounded-full bg-black/10 overflow-hidden">
+        <div
+          role="progressbar"
+          aria-valuenow={conf.pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Diagnosis confidence"
+          className="w-full h-2.5 rounded-full bg-black/10 overflow-hidden"
+        >
           <div
             className={`h-full rounded-full transition-all duration-300 ${conf.bar}`}
-            style={{ width: `${diagnosis.confidencePercent}%` }}
+            style={{ width: `${conf.pct}%` }}
           />
         </div>
       </div>
 
-      {/* Understood Question */}
+      {/* Needs Expert Banner */}
+      {diagnosis.needs_expert && (
+        <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 flex items-start gap-3 text-sm text-[#78350F] leading-relaxed">
+          <ShieldAlert className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
+          <div>
+            <strong className="font-bold block mb-0.5">
+              Local Agriculture Officer Review Recommended
+            </strong>
+            <span>
+              Because the photo is unclear, symptoms are uncertain, or the crop needs direct inspection, please consult a local agriculture extension officer before taking treatment action.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Question */}
       <div className="border-b border-[#E8EDE4] pb-4">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A594E] mb-1">
           Your Question
         </h3>
-        <p className="text-base text-[#142017] leading-relaxed">{diagnosis.questionUrdu}</p>
+        <p className="text-base text-[#142017] leading-relaxed">{diagnosis.question}</p>
       </div>
 
-      {/* Photo Observation */}
-      {diagnosis.photoSummaryUrdu && (
-        <div className="border-b border-[#E8EDE4] pb-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A594E] mb-1">
-            Photo Observation
-          </h3>
-          <p className="text-base text-[#142017] leading-relaxed">{diagnosis.photoSummaryUrdu}</p>
-        </div>
-      )}
-
-      {/* Main Diagnosis */}
+      {/* Problem Diagnosis */}
       <div className="border-b border-[#E8EDE4] pb-4">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A594E] mb-1.5">
-          Diagnosis
+          Problem Identified
         </h3>
-        <p className="text-lg font-medium text-[#142017] leading-relaxed">
-          {diagnosis.diagnosisUrdu}
-        </p>
+        <p className="text-lg font-medium text-[#142017] leading-relaxed">{diagnosis.problem}</p>
       </div>
 
-      {/* Treatment Steps */}
+      {/* Symptoms Seen */}
+      <div className="border-b border-[#E8EDE4] pb-4">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-[#4A594E] mb-2">
+          Symptoms Observed
+        </h3>
+        <ul className="space-y-1.5">
+          {diagnosis.symptoms_seen.map((symptom, idx) => (
+            <li key={idx} className="text-base text-[#142017] flex items-start gap-2.5 leading-relaxed">
+              <span className="text-[#157A3D] font-bold" aria-hidden="true">
+                •
+              </span>
+              <span>{symptom}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {/* Recommended Actions */}
       <div>
-        <h3 className="text-base font-bold text-[#142017] mb-3">Recommended Action Steps</h3>
+        <h3 className="text-base font-bold text-[#142017] mb-3">Recommended Actions</h3>
         <ol className="space-y-3">
-          {diagnosis.treatmentSteps.map((step, index) => (
+          {diagnosis.recommended_actions.map((action, index) => (
             <li key={index} className="flex items-start gap-3">
               <span className="w-7 h-7 rounded-full bg-[#157A3D] text-white tabular-nums text-sm font-bold flex items-center justify-center shrink-0 mt-0.5">
                 {index + 1}
               </span>
-              <span className="text-base text-[#142017] leading-relaxed">{step}</span>
+              <span className="text-base text-[#142017] leading-relaxed">{action}</span>
             </li>
           ))}
         </ol>
       </div>
-
-      {/* Safety / Low Confidence Warning */}
-      {diagnosis.warningUrdu && (
-        <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 text-sm text-[#78350F] leading-relaxed">
-          <strong className="font-bold block mb-1">Safety & Field Guidance:</strong>
-          {diagnosis.warningUrdu}
-        </div>
-      )}
 
       {/* Firestore Save Status */}
       <div className="pt-2 border-t border-[#E8EDE4]">

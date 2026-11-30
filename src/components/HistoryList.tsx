@@ -9,7 +9,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import type { SavedConsultation } from '../types/consultation';
+import type { ProblemType, SavedConsultation } from '../types/consultation';
 
 interface HistoryListProps {
   items: SavedConsultation[];
@@ -18,6 +18,13 @@ interface HistoryListProps {
   onSignIn: () => void;
   onDelete: (id: string) => Promise<void>;
 }
+
+const TYPE_LABELS: Record<ProblemType, string> = {
+  disease: 'Disease',
+  pest: 'Pest',
+  nutrient: 'Nutrient',
+  unknown: 'Unknown',
+};
 
 function formatDate(ms: number): string {
   try {
@@ -47,21 +54,21 @@ export function HistoryList({
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const cropTabs = useMemo(() => {
-    const unique = Array.from(new Set(items.map((item) => item.cropType).filter(Boolean)));
+    const unique = Array.from(new Set(items.map((item) => item.crop).filter(Boolean)));
     return unique.slice(0, 5);
   }, [items]);
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
-      if (selectedCrop !== 'all' && item.cropType !== selectedCrop) {
+      if (selectedCrop !== 'all' && item.crop !== selectedCrop) {
         return false;
       }
       if (searchTerm.trim()) {
         const q = searchTerm.trim().toLowerCase();
         return (
-          item.questionUrdu.toLowerCase().includes(q) ||
-          item.diagnosisUrdu.toLowerCase().includes(q) ||
-          item.cropType.toLowerCase().includes(q)
+          item.question.toLowerCase().includes(q) ||
+          item.problem.toLowerCase().includes(q) ||
+          item.crop.toLowerCase().includes(q)
         );
       }
       return true;
@@ -100,7 +107,7 @@ export function HistoryList({
         </div>
         <div className="p-5 sm:p-6 space-y-4">
           <p className="text-base text-[#4A594E] leading-relaxed">
-            Sign in with Google to save your crop diagnoses, voice summaries, and treatment steps across sessions.
+            Sign in with Google to save your crop diagnoses, symptoms, and recommended actions across sessions.
           </p>
           <button
             type="button"
@@ -194,6 +201,7 @@ export function HistoryList({
           {filteredItems.map((item) => {
             const isExpanded = expandedId === item.id;
             const isConfirming = confirmDeleteId === item.id;
+            const pct = Math.max(0, Math.min(100, Math.round(item.confidence * 100)));
             return (
               <article key={item.id} className="py-4 first:pt-1 last:pb-1">
                 <button
@@ -203,16 +211,16 @@ export function HistoryList({
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#4A594E]">
-                      <span className="font-semibold text-[#157A3D]">{item.cropType}</span>
+                      <span className="font-semibold text-[#157A3D]">{item.crop}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        {item.confidenceLabelUrdu} ({item.confidencePercent}%)
-                      </span>
+                      <span>{TYPE_LABELS[item.type]}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">{pct}% confidence</span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">{formatDate(item.createdAtMs)}</span>
                     </div>
                     <h3 className="text-base font-bold text-[#142017] line-clamp-2">
-                      {item.questionUrdu}
+                      {item.question}
                     </h3>
                     <div className="flex items-center gap-3 text-xs text-[#6E7D72]">
                       {item.hasAudio && (
@@ -227,6 +235,9 @@ export function HistoryList({
                           <span>Photo</span>
                         </span>
                       )}
+                      {item.needs_expert && (
+                        <span className="text-[#B45309] font-medium">Expert review advised</span>
+                      )}
                     </div>
                   </div>
                   <div className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#4A594E] shrink-0">
@@ -236,29 +247,31 @@ export function HistoryList({
 
                 {isExpanded && (
                   <div className="mt-3 pt-3 border-t border-[#F0F4ED] space-y-3">
-                    {item.photoSummaryUrdu && (
-                      <div>
-                        <span className="text-xs font-semibold text-[#4A594E] block">
-                          Photo Observation
-                        </span>
-                        <p className="text-sm text-[#142017] leading-relaxed">
-                          {item.photoSummaryUrdu}
-                        </p>
-                      </div>
-                    )}
                     <div>
                       <span className="text-xs font-semibold text-[#4A594E] block">Diagnosis</span>
-                      <p className="text-base text-[#142017] leading-relaxed">
-                        {item.diagnosisUrdu}
-                      </p>
+                      <p className="text-base text-[#142017] leading-relaxed">{item.problem}</p>
                     </div>
-                    {item.treatmentSteps.length > 0 && (
+                    {item.symptoms_seen.length > 0 && (
+                      <div>
+                        <span className="text-xs font-semibold text-[#4A594E] block mb-1">
+                          Symptoms Observed
+                        </span>
+                        <ul className="space-y-1">
+                          {item.symptoms_seen.map((s, idx) => (
+                            <li key={idx} className="text-sm text-[#142017] leading-relaxed">
+                              • {s}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {item.recommended_actions.length > 0 && (
                       <div>
                         <span className="text-xs font-semibold text-[#4A594E] block mb-1.5">
-                          Action Steps
+                          Recommended Actions
                         </span>
                         <ul className="space-y-1.5">
-                          {item.treatmentSteps.map((step, idx) => (
+                          {item.recommended_actions.map((step, idx) => (
                             <li
                               key={idx}
                               className="text-sm text-[#142017] flex items-start gap-2 leading-relaxed"

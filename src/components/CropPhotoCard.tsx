@@ -99,7 +99,7 @@ export function CropPhotoCard({
           2. Add a Crop Photo (Optional)
         </h2>
         <p className="text-sm text-[#4A594E] mt-0.5">
-          A close-up photo of the affected leaf or stem improves diagnostic accuracy
+          Supports Wheat, Cotton, Rice, and Mango — a close-up photo improves accuracy
         </p>
       </div>
 

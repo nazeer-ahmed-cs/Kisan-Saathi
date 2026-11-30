@@ -57,7 +57,7 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
 
     const diagnosisContext =
       activeDiagnosis && useDiagnosisContext
-        ? `Crop: ${activeDiagnosis.cropType}\nQuestion: ${activeDiagnosis.questionUrdu}\nDiagnosis: ${activeDiagnosis.diagnosisUrdu}\nSteps: ${activeDiagnosis.treatmentSteps.join('; ')}`
+        ? `Crop: ${activeDiagnosis.crop}\nType: ${activeDiagnosis.type}\nQuestion: ${activeDiagnosis.question}\nProblem: ${activeDiagnosis.problem}\nSymptoms: ${activeDiagnosis.symptoms_seen.join('; ')}\nRecommended Actions: ${activeDiagnosis.recommended_actions.join('; ')}`
         : '';
 
     try {
@@ -203,7 +203,7 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
       {activeDiagnosis && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] px-4 py-2.5 text-sm">
           <span className="text-[#124E2A] font-medium truncate">
-            Context attached: {activeDiagnosis.cropType} diagnosis
+            Context attached: {activeDiagnosis.crop} diagnosis
           </span>
           <button
             type="button"

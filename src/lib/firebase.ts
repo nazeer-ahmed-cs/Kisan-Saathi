@@ -24,9 +24,9 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
   FIELD_LIMITS,
-  type ConfidenceLevel,
   type ConsultationInputMeta,
   type DiagnosisResponse,
+  type ProblemType,
   type SavedConsultation,
 } from '../types/consultation';
 
@@ -109,11 +109,11 @@ export async function signOutFarmer(): Promise<void> {
   await signOut(auth);
 }
 
-function sanitizeConfidenceLevel(value: string): ConfidenceLevel {
-  if (value === 'high' || value === 'medium' || value === 'low') {
+function sanitizeProblemType(value: string): ProblemType {
+  if (value === 'disease' || value === 'pest' || value === 'nutrient' || value === 'unknown') {
     return value;
   }
-  return 'medium';
+  return 'unknown';
 }
 
 function clampString(value: unknown, maxLen: number, fallback = ''): string {
@@ -134,62 +134,50 @@ export async function saveConsultationToFirestore(
     throw new Error('Invalid user identity.');
   }
 
-  const safeSteps = (Array.isArray(diagnosis.treatmentSteps) ? diagnosis.treatmentSteps : [])
-    .map((step) => clampString(step, FIELD_LIMITS.treatmentStepMaxLength))
-    .filter((step) => step.length > 0)
-    .slice(0, FIELD_LIMITS.treatmentStepsMaxCount);
+  const safeSymptoms = (Array.isArray(diagnosis.symptoms_seen) ? diagnosis.symptoms_seen : [])
+    .map((s) => clampString(s, FIELD_LIMITS.symptomMaxLength))
+    .filter((s) => s.length > 0)
+    .slice(0, FIELD_LIMITS.symptomsMaxCount);
 
-  if (safeSteps.length === 0) {
-    safeSteps.push('Consult your local agricultural extension officer.');
+  if (safeSymptoms.length === 0) {
+    safeSymptoms.push('No clear symptoms identified.');
   }
 
-  const level = sanitizeConfidenceLevel(diagnosis.confidenceLevel);
-  const labelFallback =
-    level === 'high'
-      ? 'High Confidence'
-      : level === 'low'
-        ? 'Low Confidence'
-        : 'Medium Confidence';
+  const safeActions = (
+    Array.isArray(diagnosis.recommended_actions) ? diagnosis.recommended_actions : []
+  )
+    .map((a) => clampString(a, FIELD_LIMITS.actionMaxLength))
+    .filter((a) => a.length > 0)
+    .slice(0, FIELD_LIMITS.actionsMaxCount);
 
-  const safePercent = Math.max(
-    0,
-    Math.min(100, Math.round(Number(diagnosis.confidencePercent) || 0))
-  );
+  if (safeActions.length === 0) {
+    safeActions.push('Consult your local agriculture officer for field inspection.');
+  }
+
+  const rawConf = Number(diagnosis.confidence);
+  const safeConfidence = Number.isFinite(rawConf)
+    ? Math.max(0, Math.min(1, Number(rawConf.toFixed(2))))
+    : 0.4;
+
   const safeDuration = Math.max(
     0,
-    Math.min(
-      FIELD_LIMITS.audioDurationMaxSec,
-      Math.round(Number(meta.audioDurationSec) || 0)
-    )
+    Math.min(FIELD_LIMITS.audioDurationMaxSec, Math.round(Number(meta.audioDurationSec) || 0))
   );
 
   const payload = {
     userId: safeUserId,
-    questionUrdu: clampString(
-      diagnosis.questionUrdu,
-      FIELD_LIMITS.questionUrduMax,
-      'Crop problem inquiry'
+    question: clampString(diagnosis.question, FIELD_LIMITS.questionMax, 'Crop problem inquiry'),
+    crop: clampString(diagnosis.crop, FIELD_LIMITS.cropMax, 'Unknown'),
+    problem: clampString(
+      diagnosis.problem,
+      FIELD_LIMITS.problemMax,
+      'Further field inspection is recommended.'
     ),
-    cropType: clampString(diagnosis.cropType, FIELD_LIMITS.cropTypeMax, 'Crop'),
-    photoSummaryUrdu: clampString(
-      diagnosis.photoSummaryUrdu,
-      FIELD_LIMITS.photoSummaryUrduMax,
-      ''
-    ),
-    diagnosisUrdu: clampString(
-      diagnosis.diagnosisUrdu,
-      FIELD_LIMITS.diagnosisUrduMax,
-      'Crop inspection completed.'
-    ),
-    treatmentSteps: safeSteps,
-    confidenceLevel: level,
-    confidenceLabelUrdu: clampString(
-      diagnosis.confidenceLabelUrdu,
-      FIELD_LIMITS.confidenceLabelUrduMax,
-      labelFallback
-    ),
-    confidencePercent: safePercent,
-    warningUrdu: clampString(diagnosis.warningUrdu, FIELD_LIMITS.warningUrduMax, ''),
+    type: sanitizeProblemType(diagnosis.type),
+    confidence: safeConfidence,
+    symptoms_seen: safeSymptoms,
+    recommended_actions: safeActions,
+    needs_expert: Boolean(diagnosis.needs_expert),
     hasPhoto: Boolean(meta.hasPhoto),
     hasAudio: Boolean(meta.hasAudio),
     audioDurationSec: safeDuration,
@@ -210,11 +198,7 @@ export function subscribeToConsultations(
   onError: (error: Error) => void
 ): Unsubscribe {
   const path = 'consultations';
-  const q = query(
-    collection(db, path),
-    where('userId', '==', userId),
-    limit(50)
-  );
+  const q = query(collection(db, path), where('userId', '==', userId), limit(50));
 
   return onSnapshot(
     q,
@@ -223,20 +207,22 @@ export function subscribeToConsultations(
         const data = docSnap.data();
         const ts = data.createdAt as Timestamp | null | undefined;
         const createdAtMs = ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now();
+        const rawConf = Number(data.confidence ?? 0.5);
         return {
           id: docSnap.id,
           userId: String(data.userId ?? ''),
-          questionUrdu: String(data.questionUrdu ?? ''),
-          cropType: String(data.cropType ?? 'فصل'),
-          photoSummaryUrdu: String(data.photoSummaryUrdu ?? ''),
-          diagnosisUrdu: String(data.diagnosisUrdu ?? ''),
-          treatmentSteps: Array.isArray(data.treatmentSteps)
-            ? data.treatmentSteps.map((s) => String(s))
+          question: String(data.question ?? ''),
+          crop: String(data.crop ?? 'Unknown'),
+          problem: String(data.problem ?? ''),
+          type: sanitizeProblemType(String(data.type ?? 'unknown')),
+          confidence: Number.isFinite(rawConf) ? Math.max(0, Math.min(1, rawConf)) : 0.5,
+          symptoms_seen: Array.isArray(data.symptoms_seen)
+            ? data.symptoms_seen.map((s) => String(s))
             : [],
-          confidenceLevel: sanitizeConfidenceLevel(String(data.confidenceLevel ?? 'medium')),
-          confidenceLabelUrdu: String(data.confidenceLabelUrdu ?? 'درمیانہ یقین'),
-          confidencePercent: Number(data.confidencePercent ?? 70),
-          warningUrdu: String(data.warningUrdu ?? ''),
+          recommended_actions: Array.isArray(data.recommended_actions)
+            ? data.recommended_actions.map((a) => String(a))
+            : [],
+          needs_expert: Boolean(data.needs_expert),
           hasPhoto: Boolean(data.hasPhoto),
           hasAudio: Boolean(data.hasAudio),
           audioDurationSec: Number(data.audioDurationSec ?? 0),

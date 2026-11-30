@@ -323,7 +323,7 @@ export default function App() {
               Crop Diagnosis & Farm Advisor
             </h1>
             <p className="text-sm sm:text-base text-[#4A594E] mt-1">
-              Record a voice note with a crop photo, chat with an advisor, or start a live voice call
+              Diagnose Wheat, Cotton, Rice &amp; Mango via voice and photo, chat with an advisor, or start a live call
             </p>
           </div>
 

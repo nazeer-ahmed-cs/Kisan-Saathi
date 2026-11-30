@@ -1,15 +1,14 @@
-export type ConfidenceLevel = 'high' | 'medium' | 'low';
+export type ProblemType = 'disease' | 'pest' | 'nutrient' | 'unknown';
 
 export interface DiagnosisResponse {
-  questionUrdu: string;
-  cropType: string;
-  photoSummaryUrdu: string;
-  diagnosisUrdu: string;
-  treatmentSteps: string[];
-  confidenceLevel: ConfidenceLevel;
-  confidenceLabelUrdu: string;
-  confidencePercent: number;
-  warningUrdu: string;
+  question: string;
+  crop: string;
+  problem: string;
+  type: ProblemType;
+  confidence: number; // 0 to 1
+  symptoms_seen: string[];
+  recommended_actions: string[];
+  needs_expert: boolean;
 }
 
 export interface ConsultationInputMeta {
@@ -29,13 +28,12 @@ export interface SavedConsultation extends DiagnosisResponse, ConsultationInputM
  */
 export const FIELD_LIMITS = {
   userIdMax: 128,
-  questionUrduMax: 2000,
-  cropTypeMax: 100,
-  photoSummaryUrduMax: 1000,
-  diagnosisUrduMax: 4000,
-  treatmentStepsMaxCount: 10,
-  treatmentStepMaxLength: 500,
-  confidenceLabelUrduMax: 60,
-  warningUrduMax: 1000,
+  questionMax: 2000,
+  cropMax: 100,
+  problemMax: 2500,
+  symptomsMaxCount: 10,
+  symptomMaxLength: 350,
+  actionsMaxCount: 10,
+  actionMaxLength: 500,
   audioDurationMaxSec: 300,
 } as const;

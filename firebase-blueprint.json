@@ -2,7 +2,7 @@
   "entities": {
     "Consultation": {
       "title": "Consultation",
-      "description": "A Pakistani farmer's crop voice/photo query and Gemini Urdu diagnosis record.",
+      "description": "A Pakistani farmer's crop voice/photo query and cropDoctor diagnosis record.",
       "type": "object",
       "properties": {
         "userId": {
@@ -12,52 +12,44 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "questionUrdu": {
+        "question": {
           "type": "string",
-          "description": "Transcribed or written farmer question in Urdu.",
+          "description": "Farmer question understood from voice note or text.",
           "minLength": 1,
           "maxLength": 2000
         },
-        "cropType": {
+        "crop": {
           "type": "string",
-          "description": "Identified crop name in Urdu.",
+          "description": "Crop name (Wheat, Cotton, Rice, Mango, or Unsupported/Unknown).",
           "minLength": 1,
           "maxLength": 100
         },
-        "photoSummaryUrdu": {
+        "problem": {
           "type": "string",
-          "description": "Short Urdu summary of visual observations from the crop photo.",
-          "maxLength": 1000
-        },
-        "diagnosisUrdu": {
-          "type": "string",
-          "description": "Crop problem diagnosis written in simple Urdu.",
+          "description": "Concise diagnosis of the crop problem.",
           "minLength": 1,
-          "maxLength": 4000
+          "maxLength": 2500
         },
-        "treatmentSteps": {
+        "type": {
+          "type": "string",
+          "description": "Problem classification.",
+          "enum": ["disease", "pest", "nutrient", "unknown"]
+        },
+        "confidence": {
+          "type": "number",
+          "description": "Diagnostic confidence score from 0 to 1."
+        },
+        "symptoms_seen": {
           "type": "array",
-          "description": "Ordered list of practical Urdu treatment steps (1 to 10 items)."
+          "description": "List of observed visual or reported symptoms (1 to 10 items)."
         },
-        "confidenceLevel": {
-          "type": "string",
-          "description": "Diagnostic confidence tier.",
-          "enum": ["high", "medium", "low"]
+        "recommended_actions": {
+          "type": "array",
+          "description": "Safe treatment types and next steps without dosages (1 to 10 items)."
         },
-        "confidenceLabelUrdu": {
-          "type": "string",
-          "description": "Urdu label for the confidence tier.",
-          "minLength": 1,
-          "maxLength": 60
-        },
-        "confidencePercent": {
-          "type": "integer",
-          "description": "Numeric confidence percentage from 0 to 100."
-        },
-        "warningUrdu": {
-          "type": "string",
-          "description": "Optional safety or expert follow-up guidance in Urdu.",
-          "maxLength": 1000
+        "needs_expert": {
+          "type": "boolean",
+          "description": "Whether local agriculture officer inspection is needed."
         },
         "hasPhoto": {
           "type": "boolean",
@@ -65,7 +57,7 @@
         },
         "hasAudio": {
           "type": "boolean",
-          "description": "Whether the farmer recorded an Urdu voice note."
+          "description": "Whether the farmer recorded a voice note."
         },
         "audioDurationSec": {
           "type": "integer",
@@ -79,15 +71,14 @@
       },
       "required": [
         "userId",
-        "questionUrdu",
-        "cropType",
-        "photoSummaryUrdu",
-        "diagnosisUrdu",
-        "treatmentSteps",
-        "confidenceLevel",
-        "confidenceLabelUrdu",
-        "confidencePercent",
-        "warningUrdu",
+        "question",
+        "crop",
+        "problem",
+        "type",
+        "confidence",
+        "symptoms_seen",
+        "recommended_actions",
+        "needs_expert",
         "hasPhoto",
         "hasAudio",
         "audioDurationSec",
@@ -100,7 +91,7 @@
       "schema": {
         "$ref": "#/entities/Consultation"
       },
-      "description": "Saved crop consultations owned by individual farmers."
+      "description": "Saved cropDoctor consultations owned by individual farmers."
     }
   }
 }
