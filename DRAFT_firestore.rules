@@ -1,0 +1,106 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny everything unless explicitly allowed below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidConsultation(data) {
+      return data.keys().hasAll([
+          'userId',
+          'questionUrdu',
+          'cropType',
+          'photoSummaryUrdu',
+          'diagnosisUrdu',
+          'treatmentSteps',
+          'confidenceLevel',
+          'confidenceLabelUrdu',
+          'confidencePercent',
+          'warningUrdu',
+          'hasPhoto',
+          'hasAudio',
+          'audioDurationSec',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'questionUrdu',
+          'cropType',
+          'photoSummaryUrdu',
+          'diagnosisUrdu',
+          'treatmentSteps',
+          'confidenceLevel',
+          'confidenceLabelUrdu',
+          'confidencePercent',
+          'warningUrdu',
+          'hasPhoto',
+          'hasAudio',
+          'audioDurationSec',
+          'createdAt'
+        ])
+        && data.userId is string
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.userId == request.auth.uid
+        && data.questionUrdu is string
+        && data.questionUrdu.size() >= 1
+        && data.questionUrdu.size() <= 2000
+        && data.cropType is string
+        && data.cropType.size() >= 1
+        && data.cropType.size() <= 100
+        && data.photoSummaryUrdu is string
+        && data.photoSummaryUrdu.size() <= 1000
+        && data.diagnosisUrdu is string
+        && data.diagnosisUrdu.size() >= 1
+        && data.diagnosisUrdu.size() <= 4000
+        && data.treatmentSteps is list
+        && data.treatmentSteps.size() >= 1
+        && data.treatmentSteps.size() <= 10
+        && data.treatmentSteps[0] is string
+        && data.treatmentSteps[0].size() >= 1
+        && data.treatmentSteps[0].size() <= 500
+        && data.confidenceLevel in ['high', 'medium', 'low']
+        && data.confidenceLabelUrdu is string
+        && data.confidenceLabelUrdu.size() >= 1
+        && data.confidenceLabelUrdu.size() <= 60
+        && data.confidencePercent is int
+        && data.confidencePercent >= 0
+        && data.confidencePercent <= 100
+        && data.warningUrdu is string
+        && data.warningUrdu.size() <= 1000
+        && data.hasPhoto is bool
+        && data.hasAudio is bool
+        && data.audioDurationSec is int
+        && data.audioDurationSec >= 0
+        && data.audioDurationSec <= 300
+        && data.createdAt == request.time;
+    }
+
+    match /consultations/{consultationId} {
+      allow get: if isSignedIn() && isValidId(consultationId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(consultationId) && isValidConsultation(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(consultationId) && existing().userId == request.auth.uid;
+    }
+  }
+}

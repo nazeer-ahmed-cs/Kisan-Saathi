@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "Consultation": {
+      "title": "Consultation",
+      "description": "A Pakistani farmer's crop voice/photo query and Gemini Urdu diagnosis record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the farmer who created the consultation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "questionUrdu": {
+          "type": "string",
+          "description": "Transcribed or written farmer question in Urdu.",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "cropType": {
+          "type": "string",
+          "description": "Identified crop name in Urdu.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoSummaryUrdu": {
+          "type": "string",
+          "description": "Short Urdu summary of visual observations from the crop photo.",
+          "maxLength": 1000
+        },
+        "diagnosisUrdu": {
+          "type": "string",
+          "description": "Crop problem diagnosis written in simple Urdu.",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "treatmentSteps": {
+          "type": "array",
+          "description": "Ordered list of practical Urdu treatment steps (1 to 10 items)."
+        },
+        "confidenceLevel": {
+          "type": "string",
+          "description": "Diagnostic confidence tier.",
+          "enum": ["high", "medium", "low"]
+        },
+        "confidenceLabelUrdu": {
+          "type": "string",
+          "description": "Urdu label for the confidence tier.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "confidencePercent": {
+          "type": "integer",
+          "description": "Numeric confidence percentage from 0 to 100."
+        },
+        "warningUrdu": {
+          "type": "string",
+          "description": "Optional safety or expert follow-up guidance in Urdu.",
+          "maxLength": 1000
+        },
+        "hasPhoto": {
+          "type": "boolean",
+          "description": "Whether the farmer attached a crop photo."
+        },
+        "hasAudio": {
+          "type": "boolean",
+          "description": "Whether the farmer recorded an Urdu voice note."
+        },
+        "audioDurationSec": {
+          "type": "integer",
+          "description": "Duration of the recorded voice note in seconds (0 to 300)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the consultation was saved."
+        }
+      },
+      "required": [
+        "userId",
+        "questionUrdu",
+        "cropType",
+        "photoSummaryUrdu",
+        "diagnosisUrdu",
+        "treatmentSteps",
+        "confidenceLevel",
+        "confidenceLabelUrdu",
+        "confidencePercent",
+        "warningUrdu",
+        "hasPhoto",
+        "hasAudio",
+        "audioDurationSec",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/consultations/{consultationId}": {
+      "schema": {
+        "$ref": "#/entities/Consultation"
+      },
+      "description": "Saved crop consultations owned by individual farmers."
+    }
+  }
+}
