@@ -14,9 +14,11 @@ import {
 } from 'lucide-react';
 import { CropPhotoCard, type UploadedCropImage } from './components/CropPhotoCard';
 import { DiagnosisResultCard } from './components/DiagnosisResultCard';
+import { FieldConditionsCard } from './components/FieldConditionsCard';
 import { GeminiChatbot } from './components/GeminiChatbot';
 import { HistoryList } from './components/HistoryList';
 import { LiveVoiceAdvisor } from './components/LiveVoiceAdvisor';
+import { MarketPricesCard } from './components/MarketPricesCard';
 import { VoiceRecorderCard, type RecordedAudio } from './components/VoiceRecorderCard';
 import {
   auth,
@@ -457,20 +459,29 @@ export default function App() {
             {desktopMainMode === 'live' && <LiveVoiceAdvisor />}
           </div>
 
-          {/* Right Saved History Column */}
-          <div
-            id="history-section"
-            className={`lg:col-span-5 lg:sticky lg:top-20 ${
-              activeView === 'history' ? 'block' : 'hidden lg:block'
-            }`}
-          >
-            <HistoryList
-              items={historyItems}
-              loading={historyLoading}
-              isSignedIn={Boolean(user)}
-              onSignIn={handleSignIn}
-              onDelete={handleDeleteHistory}
-            />
+          {/* Right Field Conditions, Market Prices & Saved History Column */}
+          <div className="lg:col-span-5 space-y-6">
+            <div
+              className={
+                activeView === 'diagnose' ? 'space-y-6 block' : 'hidden lg:block lg:space-y-6'
+              }
+            >
+              <FieldConditionsCard />
+              <MarketPricesCard />
+            </div>
+
+            <div
+              id="history-section"
+              className={activeView === 'history' ? 'block' : 'hidden lg:block'}
+            >
+              <HistoryList
+                items={historyItems}
+                loading={historyLoading}
+                isSignedIn={Boolean(user)}
+                onSignIn={handleSignIn}
+                onDelete={handleDeleteHistory}
+              />
+            </div>
           </div>
         </div>
       </main>

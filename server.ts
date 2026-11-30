@@ -6,7 +6,9 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { streamAdvisorChatAgent, type ChatTurnInput } from './server/agents/advisorChat.ts';
 import { AgentValidationError, runCropDoctorAgent } from './server/agents/cropDoctor.ts';
+import { runFieldConditionsAgent } from './server/agents/fieldConditions.ts';
 import { connectLiveVoiceAgent } from './server/agents/liveVoice.ts';
+import { runMarketAgent } from './server/agents/marketAgent.ts';
 
 dotenv.config();
 
@@ -144,6 +146,39 @@ async function startServer() {
       }
       res.write(`data: ${JSON.stringify({ error: errMsg })}\n\n`);
       return res.end();
+    }
+  });
+
+  // 3. fieldConditions Agent Endpoint (Open-Meteo + Spray/Irrigation Advisory)
+  app.get('/api/field-conditions', async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      const result = await runFieldConditionsAgent({
+        apiKey,
+        lat: req.query.lat,
+        lon: req.query.lon,
+        label: req.query.label,
+      });
+      return res.json(result);
+    } catch (error) {
+      console.error('fieldConditions agent error:', error);
+      return res.status(502).json({
+        error: 'Could not load field weather conditions. Please try again.',
+      });
+    }
+  });
+
+  // 4. marketAgent Endpoint (/data/prices.json)
+  app.get('/api/market-prices', async (_req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      const result = await runMarketAgent(apiKey);
+      return res.json(result);
+    } catch (error) {
+      console.error('marketAgent error:', error);
+      return res.status(500).json({
+        error: 'Could not load crop market prices.',
+      });
     }
   });
 
