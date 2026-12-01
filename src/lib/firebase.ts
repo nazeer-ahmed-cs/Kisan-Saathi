@@ -89,7 +89,8 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-throw new Error(JSON.stringify(errInfo));
+  void errInfo;
+  throw new Error('FIRESTORE_OPERATION_FAILED');
 }
 
 async function testConnection() {
@@ -150,10 +151,10 @@ function sanitizeTrace(trace: unknown): AgentTraceStep[] {
   return trace.slice(0, FIELD_LIMITS.agentTraceMaxCount).map((step) => {
     const s = (step || {}) as Record<string, unknown>;
     return {
-      agent: clampString(s.agent, FIELD_LIMITS.agentNameMaxLength, 'agent'),
+      agent: clampString(s.agent, FIELD_LIMITS.agentNameMaxLength, 'unknown'),
       model_used: clampString(s.model_used, 120, 'unknown'),
-      input_summary: clampString(s.input_summary, 500, ''),
-      output_summary: clampString(s.output_summary, 500, ''),
+      input_summary: clampString(s.input_summary, 500, 'unknown'),
+      output_summary: clampString(s.output_summary, 500, 'unknown'),
       duration_ms: Math.max(0, Math.round(Number(s.duration_ms) || 0)),
       fallback_used: Boolean(s.fallback_used),
     };
@@ -256,26 +257,30 @@ export async function saveConsultationToFirestore(
   );
 
   const agentTrace = sanitizeTrace(diagnosis.agentTrace);
+  const trace = agentTrace.length > 0
+    ? agentTrace
+    : [{ agent: 'system', model_used: 'none', input_summary: 'No trace', output_summary: 'No trace', duration_ms: 0, fallback_used: false }];
+
   const diagnosisJson = boundedJson(
     {
-      crop: diagnosis.crop,
-      problem: diagnosis.problem,
-      type: diagnosis.type,
+      crop: clampString(diagnosis.crop, FIELD_LIMITS.cropMax, 'General'),
+      problem: clampString(diagnosis.problem, FIELD_LIMITS.problemMax, 'unknown'),
+      type: sanitizeProblemType(diagnosis.type),
       confidence: safeConfidence,
       symptoms_seen: safeSymptoms,
       recommended_actions: safeActions,
       needs_expert: Boolean(diagnosis.needs_expert),
-      finalReplyUrdu: clampString(diagnosis.finalReplyUrdu, 1500),
-      finalReplyEnglish: clampString(diagnosis.finalReplyEnglish, 1500),
+      finalReplyUrdu: clampString(diagnosis.finalReplyUrdu, 1500, 'unknown'),
+      finalReplyEnglish: clampString(diagnosis.finalReplyEnglish, 1500, ''),
       checkerApproved: diagnosis.checkerApproved,
       checkerIssues: (diagnosis.checkerIssues || []).slice(0, 5),
-      correctedReply: clampString(diagnosis.correctedReply, 1500),
+      correctedReply: clampString(diagnosis.correctedReply, 1500, ''),
       agentsCalled: safeAgents,
       totalDurationMs: Math.max(0, Math.round(Number(diagnosis.totalDurationMs) || 0)),
     },
     FIELD_LIMITS.diagnosisJsonMax
   );
-  const agentTraceJson = boundedJson(agentTrace, FIELD_LIMITS.agentTraceJsonMax);
+  const agentTraceJson = boundedJson(trace, FIELD_LIMITS.agentTraceJsonMax);
   const photoThumbnail = clampString(meta.photoThumbnail, FIELD_LIMITS.photoThumbnailMax);
 
   const payload: Record<string, unknown> = {
@@ -284,8 +289,9 @@ export async function saveConsultationToFirestore(
     finalReplyUrdu: clampString(
       diagnosis.finalReplyUrdu,
       FIELD_LIMITS.finalReplyUrduMax,
-      'آپ کے سوال کا جائزہ لے لیا گیا ہے۔'
+      'مشورہ دستیاب نہیں ہے۔'
     ),
+    finalReplyEnglish: clampString(diagnosis.finalReplyEnglish, FIELD_LIMITS.finalReplyEnglishMax, 'unknown'),
     crop: clampString(diagnosis.crop, FIELD_LIMITS.cropMax, 'General'),
     problem: clampString(
       diagnosis.problem,
@@ -300,15 +306,20 @@ export async function saveConsultationToFirestore(
     agentsCalled: safeAgents,
     hasPhoto: Boolean(meta.hasPhoto),
     hasAudio: Boolean(meta.hasAudio),
-    audioDurationSec: safeDuration,
+    audioDurationSec: Math.round(safeDuration),
     createdAt: serverTimestamp(),
+    diagnosisJson,
+    agentTraceJson,
+    trace,
   };
 
-  const finalReplyEnglish = clampString(diagnosis.finalReplyEnglish, FIELD_LIMITS.finalReplyEnglishMax);
-  if (finalReplyEnglish) payload.finalReplyEnglish = finalReplyEnglish;
-  if (agentTrace.length > 0) payload.agentTraceJson = agentTraceJson;
-  if (diagnosisJson) payload.diagnosisJson = diagnosisJson;
   if (photoThumbnail) payload.photoThumbnail = photoThumbnail;
+
+  const debugPayload = { ...payload };
+  delete debugPayload.photoThumbnail;
+  delete debugPayload.diagnosisJson;
+  delete debugPayload.agentTraceJson;
+  console.warn('[consultations:create] payload', debugPayload);
 
   try {
     const docRef = await addDoc(collection(db, path), payload);

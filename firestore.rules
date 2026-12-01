@@ -61,6 +61,7 @@ service cloud.firestore {
           'agentTraceJson',
           'diagnosisJson',
           'photoThumbnail',
+          'trace',
           'hasPhoto',
           'hasAudio',
           'audioDurationSec',
@@ -107,6 +108,7 @@ service cloud.firestore {
         && (!('agentTraceJson' in data) || (data.agentTraceJson is string && data.agentTraceJson.size() <= 12000))
         && (!('diagnosisJson' in data) || (data.diagnosisJson is string && data.diagnosisJson.size() <= 20000))
         && (!('photoThumbnail' in data) || (data.photoThumbnail is string && data.photoThumbnail.size() <= 140000))
+        && (!('trace' in data) || (data.trace is list && data.trace.size() <= 12))
         && data.hasPhoto is bool
         && data.hasAudio is bool
         && data.audioDurationSec is int

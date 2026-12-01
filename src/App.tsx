@@ -130,10 +130,8 @@ setHistoryLoading(false);
       setIsSaved(true);
       pendingSaveRef.current = null;
     } catch (err) {
-setSaveError(
-        err instanceof Error
-          ? err.message
-          : t('مشورہ محفوظ نہیں ہو سکا۔', 'Could not save this consultation.')
+      setSaveError(
+        t('یہ نتیجہ محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔', "Couldn't save this result. Please try again.")
       );
     } finally {
       setIsSaving(false);
