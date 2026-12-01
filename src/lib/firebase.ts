@@ -17,6 +17,7 @@ import {
   getFirestore,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   where,
@@ -323,7 +324,12 @@ export function subscribeToConsultations(
   onError: (error: Error) => void
 ): Unsubscribe {
   const path = 'consultations';
-  const q = query(collection(db, path), where('userId', '==', userId), limit(50));
+  const q = query(
+    collection(db, path),
+    where('userId', '==', userId),
+    orderBy('createdAt', 'desc'),
+    limit(50)
+  );
 
   return onSnapshot(
     q,

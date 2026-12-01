@@ -23,6 +23,10 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isOwnerId(uid) {
+      return isSignedIn() && uid == request.auth.uid;
+    }
+
     function isValidConsultation(data) {
       return data.keys().hasAll([
           'userId',
@@ -112,11 +116,16 @@ service cloud.firestore {
     }
 
     match /consultations/{consultationId} {
-      allow get: if isSignedIn() && isValidId(consultationId) && existing().userId == request.auth.uid;
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(consultationId) && isOwnerId(existing().userId);
+      allow list: if isSignedIn();
       allow create: if isSignedIn() && isValidId(consultationId) && isValidConsultation(incoming());
-      allow update: if false;
-      allow delete: if isSignedIn() && isValidId(consultationId) && existing().userId == request.auth.uid;
+      allow update: if isSignedIn()
+        && isValidId(consultationId)
+        && isOwnerId(existing().userId)
+        && isValidConsultation(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isValidId(consultationId) && isOwnerId(existing().userId);
     }
   }
 }
