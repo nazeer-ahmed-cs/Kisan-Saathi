@@ -5,11 +5,11 @@ import {
   MAX_MEDIA_BYTES,
   createGeminiClient,
   estimateDecodedBytes,
-  generateContentWithMeta,
+  generateContentWithRetry,
   normalizeMime,
   stripBase64Prefix,
   type RetryOptions,
-} from './geminiClient.ts';
+} from './geminiClient.js';
 
 export type ProblemType = 'disease' | 'pest' | 'nutrient' | 'unknown';
 
@@ -20,8 +20,8 @@ export interface CropDoctorInput {
   imageBase64?: unknown;
   imageMimeType?: unknown;
   textQuestion?: unknown;
-  cropGuess?: string;
   retryOptions?: RetryOptions;
+  fallbackUsedRef?: { value: boolean };
 }
 
 export interface CropDoctorResult {
@@ -33,11 +33,6 @@ export interface CropDoctorResult {
   symptoms_seen: string[];
   recommended_actions: string[];
   needs_expert: boolean;
-}
-
-export interface CropDoctorAgentOutput {
-  result: CropDoctorResult;
-  modelUsed: string;
   fallbackUsed: boolean;
 }
 
@@ -97,7 +92,7 @@ function normalizeProblemType(rawType: unknown): ProblemType {
   return 'unknown';
 }
 
-export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDoctorAgentOutput> {
+export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDoctorResult> {
   const cleanAudio = stripBase64Prefix(input.audioBase64);
   const audioMime = normalizeMime(input.audioMimeType);
   const cleanImage = stripBase64Prefix(input.imageBase64);
@@ -141,9 +136,6 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
   if (textQuestion) {
     promptLines.push(`Farmer written question: ${textQuestion}`);
   }
-  if (input.cropGuess && input.cropGuess !== 'Unknown') {
-    promptLines.push(`Router crop hint (verify against photo/text): ${input.cropGuess}`);
-  }
   if (!cleanImage) {
     promptLines.push(
       'No photo was provided. Only diagnose if the crop is clearly one of Wheat, Cotton, Rice, or Mango and the symptoms are clear; otherwise set needs_expert: true and type: "unknown".'
@@ -158,7 +150,7 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
   parts.push({ text: promptLines.join('\n') });
 
   const ai = createGeminiClient(input.apiKey);
-  const { response, modelUsed, fallbackUsed } = await generateContentWithMeta(
+  const response = await generateContentWithRetry(
     ai,
     {
       model: 'gemini-4-hydrogen',
@@ -221,6 +213,10 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
     {
       ...input.retryOptions,
       fallbackModel: 'gemini-3.1-flash-lite',
+      onFallback: (fallbackModel) => {
+        input.retryOptions?.onFallback?.(fallbackModel);
+        if (input.fallbackUsedRef) input.fallbackUsedRef.value = true;
+      },
     }
   );
 
@@ -283,23 +279,20 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
         : 'The crop photo or description is unclear. Please consult a local agriculture officer for an in-field inspection.';
 
   return {
-    result: {
-      question:
-        typeof parsed.question === 'string' && parsed.question.trim()
-          ? parsed.question.trim().slice(0, 1950)
-          : textQuestion || 'Crop photo and voice inquiry',
-      crop,
-      problem: problemText,
-      type: problemType,
-      confidence,
-      symptoms_seen:
-        symptoms_seen.length > 0
-          ? symptoms_seen
-          : ['Unable to confirm clear symptoms from the submitted input.'],
-      recommended_actions,
-      needs_expert: needsExpert,
-    },
-    modelUsed,
-    fallbackUsed,
+    question:
+      typeof parsed.question === 'string' && parsed.question.trim()
+        ? parsed.question.trim().slice(0, 1950)
+        : textQuestion || 'Crop photo and voice inquiry',
+    crop,
+    problem: problemText,
+    type: problemType,
+    confidence,
+    symptoms_seen:
+      symptoms_seen.length > 0
+        ? symptoms_seen
+        : ['Unable to confirm clear symptoms from the submitted input.'],
+    recommended_actions,
+    needs_expert: needsExpert,
+    fallbackUsed: Boolean(input.fallbackUsedRef?.value),
   };
 }

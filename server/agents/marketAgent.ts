@@ -1,11 +1,11 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { TEN_MINUTES_MS, TtlCache } from './geminiClient.ts';
+import { TEN_MINUTES_MS, TtlCache } from './geminiClient.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PRICES_FILE_PATH = path.resolve(__dirname, '../../data/prices.json');
+const PRICES_FILE_PATH = path.resolve(process.cwd(), 'data/prices.json');
 
 export type PriceTrend = 'up' | 'down' | 'stable';
 

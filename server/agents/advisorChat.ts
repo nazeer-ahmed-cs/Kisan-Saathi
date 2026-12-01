@@ -5,9 +5,8 @@ import {
   hashRequestParts,
   isModelInCooldown,
   isRateLimitOrBusyError,
-  isTimeoutError,
   markModelCooldown,
-} from './geminiClient.ts';
+} from './geminiClient.js';
 
 export interface ChatTurnInput {
   role: 'user' | 'model';
@@ -131,7 +130,8 @@ export async function streamAdvisorChatAgent(
         throw err;
       }
 
-      if (attempt < delays.length && !(activeModel !== fallbackModel && isTimeoutError(err))) {
+      const isTimeout = err instanceof Error && /timeout|timed out|abort|deadline/i.test(err.message);
+      if (attempt < delays.length && !(activeModel !== fallbackModel && isTimeout)) {
         onStatus?.(
           'The server is busy, retrying...',
           'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...'

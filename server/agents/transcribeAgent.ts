@@ -3,12 +3,59 @@ import {
   MAX_MEDIA_BYTES,
   createGeminiClient,
   estimateDecodedBytes,
-  generateContentWithMeta,
+  generateContentWithRetry,
   normalizeMime,
   stripBase64Prefix,
   type RetryOptions,
-} from './geminiClient.ts';
-import { AgentValidationError } from './cropDoctor.ts';
+} from './geminiClient.js';
+import { AgentValidationError } from './cropDoctor.js';
+
+export async function runTranscribeForDisplay(params: {
+  apiKey: string;
+  audioBase64: unknown;
+  audioMimeType: unknown;
+  retryOptions?: RetryOptions;
+}): Promise<{ transcript: string }> {
+  const cleanAudio = stripBase64Prefix(params.audioBase64);
+  const audioMime = normalizeMime(params.audioMimeType);
+
+  if (!cleanAudio) {
+    throw new AgentValidationError('Please record a voice note first.', 400);
+  }
+  if (!ALLOWED_AUDIO_MIMES.has(audioMime)) {
+    throw new AgentValidationError(`Unsupported audio format (${audioMime || 'unknown'}).`, 400);
+  }
+  if (estimateDecodedBytes(cleanAudio) > MAX_MEDIA_BYTES) {
+    throw new AgentValidationError('Voice note is too large. Please record a shorter message.', 400);
+  }
+
+  const ai = createGeminiClient(params.apiKey);
+  const response = await generateContentWithRetry(
+    ai,
+    {
+      model: 'gemini-3.5-transcribe',
+      contents: {
+        parts: [
+          { inlineData: { mimeType: audioMime, data: cleanAudio } },
+          {
+            text:
+              'Transcribe this farmer voice note exactly as spoken. If the speaker uses Urdu, write Urdu in Urdu script. If they use English, write English. If mixed, preserve the natural mix. Output only the transcript text, no extra words.',
+          },
+        ],
+      },
+    },
+    {
+      ...params.retryOptions,
+      fallbackModel: 'gemini-3.1-flash-lite',
+    }
+  );
+
+  const transcript = (response.text ?? '').trim().slice(0, 1950);
+  if (!transcript) {
+    throw new AgentValidationError('Could not transcribe the voice note. Please try again.', 502);
+  }
+  return { transcript };
+}
 
 export interface TranscribeAgentOutput {
   transcribedQuestion: string;
@@ -56,10 +103,11 @@ export async function runTranscribeAgent(params: {
 
   const ai = createGeminiClient(params.apiKey);
   const promptText = textQuestion
-    ? `Transcribe and clarify this Pakistani farmer voice note (which may be in Urdu, Punjabi, Sindhi, or English) and combine it with their written note ("${textQuestion}"). Output only one clear summary of what the farmer is asking in plain English without adding extra advice.`
-    : 'Transcribe and translate this Pakistani farmer voice note (which may be in Urdu, Punjabi, Sindhi, or English) accurately into a concise, clear question in plain English without adding extra advice.';
+    ? `Transcribe and understand this Pakistani farmer voice note (Urdu or English; may include Punjabi/Sindhi accent) and combine it with their written note ("${textQuestion}"). Output only one clear summary of what the farmer is asking in simple English for internal routing, without adding extra advice.`
+    : 'Transcribe and understand this Pakistani farmer voice note (Urdu or English; may include Punjabi/Sindhi accent). Output only one clear summary of what the farmer is asking in simple English for internal routing, without adding extra advice.';
 
-  const { response, modelUsed, fallbackUsed } = await generateContentWithMeta(
+  let fallbackUsed = false;
+  const response = await generateContentWithRetry(
     ai,
     {
       model: 'gemini-3.5-transcribe',
@@ -73,6 +121,10 @@ export async function runTranscribeAgent(params: {
     {
       ...params.retryOptions,
       fallbackModel: 'gemini-3.1-flash-lite',
+      onFallback: (m) => {
+        fallbackUsed = true;
+        params.retryOptions?.onFallback?.(m);
+      },
     }
   );
 
@@ -81,7 +133,7 @@ export async function runTranscribeAgent(params: {
     transcribedQuestion:
       transcribed || textQuestion || 'Farmer sent a voice message about their crop.',
     usedAudio: true,
-    modelUsed,
+    modelUsed: fallbackUsed ? 'gemini-3.1-flash-lite' : 'gemini-3.5-transcribe',
     fallbackUsed,
   };
 }

@@ -18,6 +18,7 @@ export interface CropDoctorDiagnosis {
   symptoms_seen: string[];
   recommended_actions: string[];
   needs_expert: boolean;
+  fallbackUsed?: boolean;
 }
 
 export interface DiagnosisResponse {
@@ -37,13 +38,15 @@ export interface DiagnosisResponse {
   whatToDoEnglish?: string;
   whenToDoEnglish?: string;
   finalReplyEnglish?: string;
+  checkerApproved?: boolean;
   checkerRewritten: boolean;
   checkerIssues: string[];
-  cropDoctorFallbackUsed?: boolean;
+  correctedReply?: string;
   agentsCalled: string[];
   agentTrace: AgentTraceStep[];
   totalDurationMs: number;
   cropDoctorResult: CropDoctorDiagnosis | null;
+  cropDoctorFallbackUsed?: boolean;
   cached?: boolean;
 }
 

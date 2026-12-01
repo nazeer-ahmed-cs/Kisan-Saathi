@@ -1,8 +1,8 @@
 import { ThinkingLevel, Type } from '@google/genai';
-import { createGeminiClient, generateContentWithMeta, type RetryOptions } from './geminiClient.ts';
-import type { CropDoctorResult } from './cropDoctor.ts';
-import type { FieldConditionsResult } from './fieldConditions.ts';
-import type { MarketAgentResult } from './marketAgent.ts';
+import { createGeminiClient, generateContentWithRetry, type RetryOptions } from './geminiClient.js';
+import type { CropDoctorResult } from './cropDoctor.js';
+import type { FieldConditionsResult } from './fieldConditions.js';
+import type { MarketAgentResult } from './marketAgent.js';
 
 export interface AdvisorDraft {
   whatIsWrongUrdu: string;
@@ -15,29 +15,23 @@ export interface AdvisorDraft {
   finalReplyEnglish: string;
 }
 
-export interface AdvisorAgentOutput {
-  draft: AdvisorDraft;
-  modelUsed: string;
-  fallbackUsed: boolean;
-}
-
 const ADVISOR_SYSTEM_INSTRUCTION = `You are the "advisor" agent for Kisan Saathi.
-Your job is to merge the outputs from the specialist agents (cropDoctor, fieldConditions, marketAgent) into clear, reassuring advice for a Pakistani farmer in SIMPLE URDU (آسان اردو) using SHORT sentences (and also short simple English equivalents).
+Your job is to merge the outputs from the specialist agents (cropDoctor, fieldConditions, marketAgent) into clear, reassuring advice for a Pakistani farmer in BOTH simple Urdu (آسان اردو) AND simple English.
 
 STYLE RULES:
-- Use simple everyday Urdu that any farmer can easily understand.
+- Use simple everyday Urdu and plain, easy English.
 - Write in SHORT sentences (1 to 2 short sentences per section).
-- Cover three clear parts:
-  1. "whatIsWrongUrdu" / "whatIsWrongEnglish": What is wrong or the current situation (مسئلہ کیا ہے).
+- Cover three clear parts in both languages:
+  1. "whatIsWrongUrdu" / "whatIsWrongEnglish": What is wrong or the current situation (مسئلہ کیا ہے یا صورتحال کیا ہے).
   2. "whatToDoUrdu" / "whatToDoEnglish": What to do — practical next step (اب کیا کرنا ہے).
   3. "whenToDoUrdu" / "whenToDoEnglish": When to do it — timing based on weather or season (کب کرنا ہے).
-- "finalReplyUrdu" / "finalReplyEnglish": Merge those three parts smoothly into one brief, helpful message.
+- "finalReplyUrdu" / "finalReplyEnglish": Combine those three parts smoothly into a brief, helpful message in each language.
 
-SAFETY & ACCURACY RULES (STRICT):
-- NEVER include pesticide dosages (no ml, gram, kg, liter, spoonful, or spray concentration). Only mention the general type of treatment (e.g., فنگس کش سپرے / fungicide spray, کیڑوں کی روک تھام / insect control) and advise confirming exact medicine and dose with a local agriculture officer (مقامی محکمہ زراعت کے آفیسر).
-- If cropDoctor has confidence < 0.6 OR "needs_expert": true, you MUST clearly tell the farmer to consult a local agriculture officer (مقامی محکمہ زراعت کے آفیسر سے مشورہ کریں) before taking chemical action, and do not sound certain.
+SAFETY & ACCURACY RULES:
+- NEVER include pesticide dosages (no ml, gram, kg, liter, or spray concentration). Only mention the general type of treatment (e.g., fungicide spray / فنگس کش سپرے, insect control / کیڑوں کی روک تھام, balanced fertilizer / کھاد کا توازن) and remind the farmer to confirm exact medicine and dose with a local agriculture officer (مقامی محکمہ زراعت کے آفیسر).
+- If cropDoctor says "needs_expert": true OR cropDoctor confidence < 0.6, do NOT guess or sound overconfident—clearly advise the farmer to consult a local agriculture officer (مقامی محکمہ زراعت کے آفیسر) and say a clear photo or field visit is needed.
 - If fieldConditions shows rain or strong wind, explicitly tell the farmer NOT to spray during rain/wind and advise waiting for calm, dry weather.
-- Never invent market prices or weather facts not present in the provided data. Format prices as "Rs" (e.g. "Rs 4,020 / 40 kg").`;
+- Never invent market prices or weather facts not present in the provided data. Use "Rs" (e.g. "Rs 4,020 / 40 kg") for market prices.`;
 
 export async function runAdvisorAgent(params: {
   apiKey: string;
@@ -46,7 +40,7 @@ export async function runAdvisorAgent(params: {
   fieldConditions: FieldConditionsResult | null;
   market: MarketAgentResult | null;
   retryOptions?: RetryOptions;
-}): Promise<AdvisorAgentOutput> {
+}): Promise<AdvisorDraft> {
   const ai = createGeminiClient(params.apiKey);
 
   const contextBlocks: string[] = [`Farmer Question: ${params.question}`];
@@ -62,7 +56,7 @@ export async function runAdvisorAgent(params: {
     contextBlocks.push(`marketAgent Output:\n${JSON.stringify(params.market, null, 2)}`);
   }
 
-  const { response, modelUsed, fallbackUsed } = await generateContentWithMeta(
+  const response = await generateContentWithRetry(
     ai,
     {
       model: 'gemini-4-hydrogen',
@@ -134,15 +128,11 @@ export async function runAdvisorAgent(params: {
     parsed = {};
   }
 
-  const needsExpertConsult =
-    Boolean(params.cropDoctor?.needs_expert) ||
-    (params.cropDoctor ? params.cropDoctor.confidence < 0.6 : false);
-
   const whatIsWrongUrdu =
     typeof parsed.whatIsWrongUrdu === 'string' && parsed.whatIsWrongUrdu.trim()
       ? parsed.whatIsWrongUrdu.trim().slice(0, 1200)
       : 'آپ کی فصل اور سوال کا جائزہ لیا گیا ہے۔';
-  let whatToDoUrdu =
+  const whatToDoUrdu =
     typeof parsed.whatToDoUrdu === 'string' && parsed.whatToDoUrdu.trim()
       ? parsed.whatToDoUrdu.trim().slice(0, 1200)
       : 'مقامی محکمہ زراعت کے آفیسر سے مشورہ کر کے مناسب قدم اٹھائیں۔';
@@ -150,7 +140,7 @@ export async function runAdvisorAgent(params: {
     typeof parsed.whenToDoUrdu === 'string' && parsed.whenToDoUrdu.trim()
       ? parsed.whenToDoUrdu.trim().slice(0, 800)
       : 'صبح یا شام کے پرسکون وقت میں کام کریں۔';
-  let finalReplyUrdu =
+  const finalReplyUrdu =
     typeof parsed.finalReplyUrdu === 'string' && parsed.finalReplyUrdu.trim()
       ? parsed.finalReplyUrdu.trim().slice(0, 3500)
       : `${whatIsWrongUrdu} ${whatToDoUrdu} ${whenToDoUrdu}`;
@@ -162,7 +152,7 @@ export async function runAdvisorAgent(params: {
         params.fieldConditions?.advisory ||
         params.market?.summary ||
         'Your crop inquiry has been reviewed.';
-  let whatToDoEnglish =
+  const whatToDoEnglish =
     typeof parsed.whatToDoEnglish === 'string' && parsed.whatToDoEnglish.trim()
       ? parsed.whatToDoEnglish.trim().slice(0, 1200)
       : params.cropDoctor?.recommended_actions?.[0] ||
@@ -171,37 +161,19 @@ export async function runAdvisorAgent(params: {
     typeof parsed.whenToDoEnglish === 'string' && parsed.whenToDoEnglish.trim()
       ? parsed.whenToDoEnglish.trim().slice(0, 800)
       : params.fieldConditions?.advisory || 'Carry out field work during calm morning or evening hours.';
-  let finalReplyEnglish =
+  const finalReplyEnglish =
     typeof parsed.finalReplyEnglish === 'string' && parsed.finalReplyEnglish.trim()
       ? parsed.finalReplyEnglish.trim().slice(0, 3500)
       : `${whatIsWrongEnglish} ${whatToDoEnglish} ${whenToDoEnglish}`;
 
-  // Programmatic safety net: guarantee agriculture officer consult guidance if confidence < 0.6 or needs_expert
-  if (needsExpertConsult) {
-    if (!finalReplyUrdu.includes('آفیسر') && !finalReplyUrdu.includes('محکمہ زراعت')) {
-      const urNote = 'کسی بھی دوائی یا سپرے سے پہلے مقامی محکمہ زراعت کے آفیسر سے مشورہ ضرور کریں۔';
-      whatToDoUrdu = `${whatToDoUrdu} ${urNote}`.slice(0, 1200);
-      finalReplyUrdu = `${finalReplyUrdu} ${urNote}`.slice(0, 3500);
-    }
-    if (!finalReplyEnglish.toLowerCase().includes('agriculture officer')) {
-      const enNote = 'Please consult your local agriculture officer to confirm before taking action.';
-      whatToDoEnglish = `${whatToDoEnglish} ${enNote}`.slice(0, 1200);
-      finalReplyEnglish = `${finalReplyEnglish} ${enNote}`.slice(0, 3500);
-    }
-  }
-
   return {
-    draft: {
-      whatIsWrongUrdu,
-      whatToDoUrdu,
-      whenToDoUrdu,
-      finalReplyUrdu,
-      whatIsWrongEnglish,
-      whatToDoEnglish,
-      whenToDoEnglish,
-      finalReplyEnglish,
-    },
-    modelUsed,
-    fallbackUsed,
+    whatIsWrongUrdu,
+    whatToDoUrdu,
+    whenToDoUrdu,
+    finalReplyUrdu,
+    whatIsWrongEnglish,
+    whatToDoEnglish,
+    whenToDoEnglish,
+    finalReplyEnglish,
   };
 }

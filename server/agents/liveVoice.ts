@@ -1,5 +1,5 @@
 import { Modality, type LiveServerMessage } from '@google/genai';
-import { createGeminiClient } from './geminiClient.ts';
+import { createGeminiClient } from './geminiClient.js';
 
 const LIVE_VOICE_SYSTEM_INSTRUCTION = `You are "Kisan Saathi" (کسان ساتھی), a friendly, practical agricultural voice advisor for Pakistani farmers.
 Always speak in clear, simple Urdu (آسان اردو) in short sentences by default (or switch to English if the farmer explicitly asks). Give concise, helpful spoken advice especially for Wheat, Cotton, Rice, and Mango farming in Pakistan.

@@ -1,49 +1,49 @@
 import { Type } from '@google/genai';
-import { createGeminiClient, generateContentWithMeta, type RetryOptions } from './geminiClient.ts';
+import { createGeminiClient, generateContentWithRetry, type RetryOptions } from './geminiClient.js';
 
 export interface RouterDecision {
   needs_diagnosis: boolean;
   needs_weather: boolean;
   needs_market: boolean;
   crop_guess: string;
-}
-
-export interface RouterAgentOutput {
-  decision: RouterDecision;
-  modelUsed: string;
-  fallbackUsed: boolean;
+  reason: string;
 }
 
 const ROUTER_SYSTEM_INSTRUCTION = `You are the "router" agent for Kisan Saathi.
-Read the farmer's question (typed or transcribed) and whether a crop photo is attached, and decide WHICH specialist agents are needed.
-Return strict JSON with:
-- "needs_diagnosis": boolean
-  * true if a crop photo is attached, OR the farmer asks about crop symptoms, diseases, pests, insects, yellowing, wilting, spots, fertilizers, or crop care.
-  * false if the farmer ONLY asks about mandi/market prices, OR ONLY asks about rain/wind/weather without mentioning crop symptoms/disease.
-- "needs_weather": boolean
-  * true if the farmer asks about weather, rain, wind, humidity, temperature, spraying conditions, or irrigation timing; OR if needs_diagnosis is true and spray/field timing could depend on weather.
-  * false if the farmer ONLY asks about crop market prices or a pure symptom ID question with no weather/spray/irrigation aspect.
-- "needs_market": boolean
-  * true ONLY if the farmer asks about crop prices, mandi rates, selling, or market trends.
-  * false otherwise.
-- "crop_guess": string
-  * Best guess of the crop from the question ("Wheat", "Cotton", "Rice", "Mango", or "Unknown" if not mentioned).
+Read the farmer's transcribed question and whether a crop photo is attached, and decide WHICH specialist agents are actually needed. Call ONLY what is strictly needed.
 
-At least one of needs_diagnosis, needs_weather, or needs_market must be true. If unsure and no photo is attached, set needs_diagnosis: true.`;
+Return JSON with: needs_diagnosis, needs_weather, needs_market, crop_guess.
+
+1. "needs_diagnosis":
+   - true ONLY if a crop photo is attached, OR the farmer asks to diagnose/treat crop symptoms, diseases, pests, insects, leaf spots, wilting, yellowing, stunted growth, or crop damage.
+   - false if the farmer is ONLY asking about market prices, OR ONLY asking about weather/rain/wind/whether they can spray or irrigate today without describing a crop disease/pest/symptom.
+
+2. "needs_weather":
+   - true if the farmer asks about weather, rain, wind, humidity, temperature, whether to spray today/this week, or irrigation timing; OR if needs_diagnosis is true and spraying/field timing may be affected by weather.
+   - false if the farmer ONLY asks about crop market/mandi prices, or asks a pure symptom identification question with no weather/spray/irrigation need.
+
+3. "needs_market":
+   - true ONLY if the farmer asks about crop prices, mandi rates, selling, buying, or market trends (wheat, cotton, rice, mango).
+   - false otherwise.
+
+4. "crop_guess":
+   - Best short guess from: Wheat, Cotton, Rice, Mango, or Unknown.
+
+At least one of needs_diagnosis/needs_weather/needs_market must be true. If ambiguous and no photo, default needs_diagnosis: true.`;
 
 export async function runRouterAgent(params: {
   apiKey: string;
   transcribedQuestion: string;
   hasPhoto: boolean;
   retryOptions?: RetryOptions;
-}): Promise<RouterAgentOutput> {
+}): Promise<RouterDecision> {
   const ai = createGeminiClient(params.apiKey);
 
-  const { response, modelUsed, fallbackUsed } = await generateContentWithMeta(
+  const response = await generateContentWithRetry(
     ai,
     {
       model: 'gemini-3.1-flash-lite',
-      contents: `Farmer question: "${params.transcribedQuestion}"\nPhoto attached: ${params.hasPhoto ? 'yes' : 'no'}`,
+      contents: `Farmer question: "${params.transcribedQuestion}"\nCrop photo attached: ${params.hasPhoto ? 'yes' : 'no'}`,
       config: {
         systemInstruction: ROUTER_SYSTEM_INSTRUCTION,
         responseMimeType: 'application/json',
@@ -55,10 +55,14 @@ export async function runRouterAgent(params: {
             needs_market: { type: Type.BOOLEAN },
             crop_guess: {
               type: Type.STRING,
-              description: 'Best guess of crop: Wheat, Cotton, Rice, Mango, or Unknown.',
+              description: 'Short crop guess: Wheat, Cotton, Rice, Mango, or Unknown.',
+            },
+            reason: {
+              type: Type.STRING,
+              description: 'Short 1-sentence reason explaining which agents were chosen.',
             },
           },
-          required: ['needs_diagnosis', 'needs_weather', 'needs_market', 'crop_guess'],
+          required: ['needs_diagnosis', 'needs_weather', 'needs_market', 'crop_guess', 'reason'],
         },
       },
     },
@@ -76,31 +80,28 @@ export async function runRouterAgent(params: {
       needs_diagnosis = true;
     }
 
-    const crop_guess =
+    const cropGuess =
       typeof parsed.crop_guess === 'string' && parsed.crop_guess.trim()
-        ? parsed.crop_guess.trim().slice(0, 60)
+        ? parsed.crop_guess.trim().slice(0, 40)
         : 'Unknown';
 
     return {
-      decision: {
-        needs_diagnosis,
-        needs_weather,
-        needs_market,
-        crop_guess,
-      },
-      modelUsed,
-      fallbackUsed,
+      needs_diagnosis,
+      needs_weather,
+      needs_market,
+      crop_guess: cropGuess,
+      reason:
+        typeof parsed.reason === 'string' && parsed.reason.trim()
+          ? parsed.reason.trim().slice(0, 240)
+          : 'Selected relevant agents for the farmer query.',
     };
   } catch {
     return {
-      decision: {
-        needs_diagnosis: true,
-        needs_weather: true,
-        needs_market: false,
-        crop_guess: 'Unknown',
-      },
-      modelUsed,
-      fallbackUsed,
+      needs_diagnosis: true,
+      needs_weather: true,
+      needs_market: false,
+      crop_guess: 'Unknown',
+      reason: 'Defaulted to diagnosis and weather.',
     };
   }
 }

@@ -1,4 +1,4 @@
-import { TEN_MINUTES_MS, TtlCache } from './geminiClient.ts';
+import { TEN_MINUTES_MS, TtlCache } from './geminiClient.js';
 
 export const DEFAULT_LOCATION = {
   lat: 27.7052,

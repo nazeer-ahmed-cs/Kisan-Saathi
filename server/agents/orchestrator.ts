@@ -4,14 +4,14 @@ import {
   hashRequestParts,
   stripBase64Prefix,
   type RetryOptions,
-} from './geminiClient.ts';
-import { runTranscribeAgent } from './transcribeAgent.ts';
-import { runRouterAgent } from './routerAgent.ts';
-import { runCropDoctorAgent, type CropDoctorResult } from './cropDoctor.ts';
-import { runFieldConditionsAgent, type FieldConditionsResult } from './fieldConditions.ts';
-import { runMarketAgent, type MarketAgentResult } from './marketAgent.ts';
-import { runAdvisorAgent } from './advisorAgent.ts';
-import { runCheckerAgent } from './checkerAgent.ts';
+} from './geminiClient.js';
+import { runTranscribeAgent } from './transcribeAgent.js';
+import { runRouterAgent } from './routerAgent.js';
+import { runCropDoctorAgent, type CropDoctorResult } from './cropDoctor.js';
+import { runFieldConditionsAgent, type FieldConditionsResult } from './fieldConditions.js';
+import { runMarketAgent, type MarketAgentResult } from './marketAgent.js';
+import { runAdvisorAgent } from './advisorAgent.js';
+import { runCheckerAgent } from './checkerAgent.js';
 
 export interface AgentTraceStep {
   agent: string;
@@ -39,13 +39,15 @@ export interface OrchestratedDiagnosisResponse {
   whatToDoEnglish: string;
   whenToDoEnglish: string;
   finalReplyEnglish: string;
+  checkerApproved: boolean;
   checkerRewritten: boolean;
   checkerIssues: string[];
-  cropDoctorFallbackUsed: boolean;
+  correctedReply: string;
   agentsCalled: string[];
   agentTrace: AgentTraceStep[];
   totalDurationMs: number;
   cropDoctorResult: CropDoctorResult | null;
+  cropDoctorFallbackUsed: boolean;
   fieldConditionsResult: FieldConditionsResult | null;
   marketResult: MarketAgentResult | null;
   cached?: boolean;
@@ -103,42 +105,54 @@ export async function runKisanOrchestrator(params: {
     },
   };
 
+  const fallbackFlags: Record<string, boolean> = {};
+  const retryOptionsFor = (agent: string): RetryOptions => ({
+    ...retryOptions,
+    onFallback: () => {
+      fallbackFlags[agent] = true;
+    },
+  });
+
   const trace: AgentTraceStep[] = [];
+  const recordStep = (step: AgentTraceStep) => {
+    trace.push(step);
+    console.log(`[agent-step] ${JSON.stringify(step)}`);
+  };
 
   // Step 1: Transcribe / understand voice or text question
   const transcribeStart = Date.now();
-  const transcribeOut = await runTranscribeAgent({
+  const { transcribedQuestion, usedAudio } = await runTranscribeAgent({
     apiKey: params.apiKey,
     audioBase64: params.audioBase64,
     audioMimeType: params.audioMimeType,
     textQuestion: cleanText,
     hasPhoto,
-    retryOptions,
+    retryOptions: retryOptionsFor('transcriber'),
   });
-  const transcribedQuestion = transcribeOut.transcribedQuestion;
-  if (transcribeOut.usedAudio) {
-    trace.push({
-      agent: 'transcriber',
-      model_used: transcribeOut.modelUsed,
-      input_summary: 'Recorded farmer voice note',
-      output_summary: `Transcribed question: "${transcribedQuestion.slice(0, 120)}"`,
-      duration_ms: Date.now() - transcribeStart,
-      fallback_used: transcribeOut.fallbackUsed,
-    });
-  }
+  recordStep({
+    agent: 'transcriber',
+    model_used: usedAudio
+      ? fallbackFlags.transcriber
+        ? 'gemini-3.1-flash-lite'
+        : 'gemini-3.5-transcribe'
+      : 'none',
+    input_summary: usedAudio ? 'Recorded farmer voice note' : 'Typed farmer question',
+    output_summary: `Understood question: "${transcribedQuestion.slice(0, 120)}"`,
+    duration_ms: Date.now() - transcribeStart,
+    fallback_used: Boolean(fallbackFlags.transcriber),
+  });
 
-  // Step 2: Router (lightweight Flash model) decides which specialist agents are needed
+  // Step 2: Router decides which specialist agents are needed (Flash Lite)
   const routerStart = Date.now();
-  const routerOut = await runRouterAgent({
+  const routing = await runRouterAgent({
     apiKey: params.apiKey,
     transcribedQuestion,
     hasPhoto,
-    retryOptions,
+    retryOptions: retryOptionsFor('router'),
   }).catch((err) => {
     console.error('[orchestrator] routerAgent failed:', err);
     throw err;
   });
-  const routing = routerOut.decision;
 
   const selectedAgents = [
     routing.needs_diagnosis ? 'cropDoctor' : null,
@@ -146,45 +160,43 @@ export async function runKisanOrchestrator(params: {
     routing.needs_market ? 'marketAgent' : null,
   ].filter((x): x is string => Boolean(x));
 
-  trace.push({
+  recordStep({
     agent: 'router',
-    model_used: routerOut.modelUsed,
+    model_used: 'gemini-3.1-flash-lite',
     input_summary: `Question ("${transcribedQuestion.slice(0, 90)}") · photo=${hasPhoto ? 'yes' : 'no'}`,
-    output_summary: `Selected [${selectedAgents.join(', ')}] · crop_guess=${routing.crop_guess}`,
+    output_summary: `Selected [${selectedAgents.join(', ')}] · crop_guess=${routing.crop_guess} — ${routing.reason}`,
     duration_ms: Date.now() - routerStart,
-    fallback_used: routerOut.fallbackUsed,
+    fallback_used: Boolean(fallbackFlags.router),
   });
 
-  // Step 3: Run only needed specialist agents in parallel (weather & market stay free of Gemini calls)
-  let cropDoctorFallbackUsed = false;
-
+  // Step 3: Run only selected specialist agents in parallel
   const [cropDoctorResult, fieldConditionsResult, marketResult] = await Promise.all([
     routing.needs_diagnosis
       ? (async (): Promise<CropDoctorResult> => {
           const t0 = Date.now();
-          const out = await runCropDoctorAgent({
+          const fallbackUsedRef = { value: false };
+          const res = await runCropDoctorAgent({
             apiKey: params.apiKey,
             imageBase64: params.imageBase64,
             imageMimeType: params.imageMimeType,
             textQuestion: transcribedQuestion,
-            cropGuess: routing.crop_guess,
-            retryOptions,
+            retryOptions: retryOptionsFor('cropDoctor'),
+            fallbackUsedRef,
           }).catch((err) => {
             console.error('[orchestrator] cropDoctor failed:', err);
             throw err;
           });
-          cropDoctorFallbackUsed = out.fallbackUsed;
-          trace.push({
+          recordStep({
             agent: 'cropDoctor',
-            model_used: out.modelUsed,
-            input_summary: `Question + ${hasPhoto ? 'crop photo' : 'no photo'} (hint: ${routing.crop_guess})`,
-            output_summary: `${out.result.crop} (${out.result.type}, ${Math.round(
-              out.result.confidence * 100
-            )}% conf, needs_expert=${out.result.needs_expert})`,
+            model_used: res.fallbackUsed ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen',
+            input_summary: `Question + ${hasPhoto ? 'crop photo' : 'no photo'}`,
+            output_summary: `${res.crop} (${res.type}, ${Math.round(
+              res.confidence * 100
+            )}% conf, needs_expert=${res.needs_expert})`,
             duration_ms: Date.now() - t0,
-            fallback_used: out.fallbackUsed,
+            fallback_used: res.fallbackUsed,
           });
-          return out.result;
+          return res;
         })()
       : Promise.resolve(null),
     routing.needs_weather
@@ -199,9 +211,9 @@ export async function runKisanOrchestrator(params: {
             throw err;
           });
           const day0 = res.days[0];
-          trace.push({
+          recordStep({
             agent: 'fieldConditions',
-            model_used: 'none (open-meteo + rules)',
+            model_used: 'none',
             input_summary: `Location: ${res.locationLabel}`,
             output_summary: day0
               ? `${day0.tempMinC}-${day0.tempMaxC}°C, ${day0.rainChancePct}% rain, ${day0.windKmh} km/h wind`
@@ -219,9 +231,9 @@ export async function runKisanOrchestrator(params: {
             console.error('[orchestrator] marketAgent failed:', err);
             throw err;
           });
-          trace.push({
+          recordStep({
             agent: 'marketAgent',
-            model_used: 'none (local-json + template)',
+            model_used: 'none',
             input_summary: 'Read /data/prices.json (Wheat, Cotton, Rice, Mango)',
             output_summary: res.items
               .map((i) => `${i.crop}: Rs ${i.latestPricePkr.toLocaleString('en-US')} / ${i.unit} (${i.trend})`)
@@ -236,53 +248,68 @@ export async function runKisanOrchestrator(params: {
 
   // Step 4: Advisor merges specialist outputs into short-sentence simple Urdu & English
   const advisorStart = Date.now();
-  const advisorOut = await runAdvisorAgent({
+  const draft = await runAdvisorAgent({
     apiKey: params.apiKey,
     question: transcribedQuestion,
     cropDoctor: cropDoctorResult,
     fieldConditions: fieldConditionsResult,
     market: marketResult,
-    retryOptions,
+    retryOptions: retryOptionsFor('advisor'),
   }).catch((err) => {
     console.error('[orchestrator] advisorAgent failed:', err);
     throw err;
   });
-  const draft = advisorOut.draft;
-  trace.push({
+  recordStep({
     agent: 'advisor',
-    model_used: advisorOut.modelUsed,
+    model_used: fallbackFlags.advisor ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen',
     input_summary: `Merged outputs from [${selectedAgents.join(', ')}]`,
-    output_summary: `Drafted short-sentence Urdu reply (${draft.finalReplyUrdu.length} chars)`,
+    output_summary: `Drafted bilingual reply (${draft.finalReplyUrdu.length} chars Urdu, ${draft.finalReplyEnglish.length} chars EN)`,
     duration_ms: Date.now() - advisorStart,
-    fallback_used: advisorOut.fallbackUsed,
+    fallback_used: Boolean(fallbackFlags.advisor),
   });
 
-  // Step 5: Checker (lightweight Flash model) reviews for contradictions, unsafe dosages & overconfidence
+  // Step 5: Checker (Flash Lite) reviews for contradictions, unsafe dosages, and overconfidence
   const checkerStart = Date.now();
-  const checkerOut = await runCheckerAgent({
+  const checked = await runCheckerAgent({
     apiKey: params.apiKey,
     draft,
     cropDoctor: cropDoctorResult,
     fieldConditions: fieldConditionsResult,
     market: marketResult,
-    retryOptions,
+    retryOptions: retryOptionsFor('checker'),
   }).catch((err) => {
     console.error('[orchestrator] checkerAgent failed:', err);
     throw err;
   });
-  const checked = checkerOut.result;
-  const checkerRewritten = !checked.approved;
-
-  trace.push({
+  recordStep({
     agent: 'checker',
-    model_used: checkerOut.modelUsed,
-    input_summary: 'Reviewed draft against weather, dosage safety & confidence rules',
-    output_summary: checkerRewritten
-      ? `Corrected reply (${checked.issues.join('; ') || 'safety adjustment'})`
-      : 'Approved draft (no contradictions or unsafe advice found)',
+    model_used: 'gemini-3.1-flash-lite',
+    input_summary: 'Reviewed draft against weather, safety & confidence rules',
+    output_summary: checked.approved
+      ? 'Approved draft (no contradictions or unsafe advice found)'
+      : `Rejected draft (${checked.issues.join('; ') || 'adjusted safety/tone'})`,
     duration_ms: Date.now() - checkerStart,
-    fallback_used: checkerOut.fallbackUsed,
+    fallback_used: Boolean(fallbackFlags.checker),
   });
+
+  const needsOfficerAdvice = Boolean(
+    cropDoctorResult && (cropDoctorResult.needs_expert || cropDoctorResult.confidence < 0.6)
+  );
+  const officerSentenceUrdu = 'مقامی محکمہ زراعت کے آفیسر سے مشورہ ضرور کریں۔';
+  const officerSentenceEnglish = 'Please consult your local agriculture officer.';
+  const withOfficerAdvice = (text: string, language: 'ur' | 'en') => {
+    if (!needsOfficerAdvice || !text.trim()) return text;
+    const hasAdvice =
+      language === 'ur'
+        ? text.includes('زراعت') || text.includes('آفیسر')
+        : /agriculture officer|extension officer/i.test(text);
+    if (hasAdvice) return text;
+    return `${text.trim()} ${language === 'ur' ? officerSentenceUrdu : officerSentenceEnglish}`;
+  };
+
+  const finalReplyUrdu = withOfficerAdvice(checked.finalReplyUrdu, 'ur');
+  const finalReplyEnglish = withOfficerAdvice(checked.finalReplyEnglish, 'en');
+  const correctedReply = withOfficerAdvice(checked.corrected_reply, 'ur');
 
   const derivedCrop =
     cropDoctorResult?.crop ??
@@ -320,18 +347,20 @@ export async function runKisanOrchestrator(params: {
     whatIsWrongUrdu: checked.whatIsWrongUrdu,
     whatToDoUrdu: checked.whatToDoUrdu,
     whenToDoUrdu: checked.whenToDoUrdu,
-    finalReplyUrdu: checked.finalReplyUrdu,
+    finalReplyUrdu,
     whatIsWrongEnglish: checked.whatIsWrongEnglish,
     whatToDoEnglish: checked.whatToDoEnglish,
     whenToDoEnglish: checked.whenToDoEnglish,
-    finalReplyEnglish: checked.finalReplyEnglish,
-    checkerRewritten,
+    finalReplyEnglish,
+    checkerApproved: checked.approved,
+    checkerRewritten: checked.rewritten,
     checkerIssues: checked.issues,
-    cropDoctorFallbackUsed,
+    correctedReply,
     agentsCalled: trace.map((t) => t.agent),
     agentTrace: trace,
     totalDurationMs: Date.now() - pipelineStart,
     cropDoctorResult,
+    cropDoctorFallbackUsed: cropDoctorResult?.fallbackUsed ?? false,
     fieldConditionsResult,
     marketResult,
     cached: false,

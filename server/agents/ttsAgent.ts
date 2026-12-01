@@ -2,13 +2,15 @@ import { GoogleGenAI } from '@google/genai';
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
-import { generateContentWithRetry, type RetryOptions } from './geminiClient.ts';
-import { AgentValidationError } from './cropDoctor.ts';
+import { generateContentWithRetry, type RetryOptions } from './geminiClient.js';
+import { AgentValidationError } from './cropDoctor.js';
 
 const DEFAULT_VOICE_NAME = 'Kore';
 const MAX_TTS_CHARS = 3500;
 const MEMORY_CACHE_MAX_ITEMS = 50;
-const CACHE_DIR = path.resolve(process.cwd(), '.tts-cache');
+const CACHE_DIR = process.env.VERCEL
+  ? path.resolve('/tmp', '.tts-cache')
+  : path.resolve(process.cwd(), '.tts-cache');
 
 const memoryCache = new Map<string, string>();
 

@@ -97,10 +97,15 @@ export function DiagnosisResultCard({
   onAskFollowUp,
 }: DiagnosisResultCardProps) {
   const { lang, isRtl, showUr, showEn, t } = useLanguage();
+  const checkerRejected = diagnosis.checkerApproved === false;
+  const displayedUrduReply =
+    checkerRejected && diagnosis.correctedReply
+      ? diagnosis.correctedReply
+      : diagnosis.finalReplyUrdu;
   const speechText =
     lang === 'en'
-      ? diagnosis.finalReplyEnglish || diagnosis.finalReplyUrdu
-      : diagnosis.finalReplyUrdu;
+      ? diagnosis.finalReplyEnglish || displayedUrduReply
+      : displayedUrduReply;
 
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -176,10 +181,6 @@ export function DiagnosisResultCard({
   };
 
   const cropDoc = diagnosis.cropDoctorResult;
-  const cropDocStep = diagnosis.agentTrace.find((s) => s.agent === 'cropDoctor');
-  const cropDoctorUsedFallback = Boolean(
-    diagnosis.cropDoctorFallbackUsed || cropDocStep?.fallback_used
-  );
   const conf = cropDoc ? getConfidenceMeta(cropDoc.confidence, cropDoc.needs_expert, lang) : null;
   const ConfIcon = conf?.icon;
   const cropPair = CROP_PAIRS[diagnosis.crop];
@@ -304,16 +305,18 @@ export function DiagnosisResultCard({
           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F5C2E]">
             <ShieldCheck className="w-4 h-4 shrink-0" />
             <span>
-              {diagnosis.checkerRewritten
-                ? t('حفاظتی جانچ کے بعد بہتر بنایا گیا', 'Safety-checked & refined')
-                : t('حفاظتی جانچ مکمل', 'Safety-checked')}
+              {checkerRejected
+                ? t('حفاظتی جانچ نے جواب درست کیا', 'Safety check corrected reply')
+                : diagnosis.checkerRewritten
+                  ? t('حفاظتی جانچ کے بعد بہتر بنایا گیا', 'Safety-checked & refined')
+                  : t('حفاظتی جانچ مکمل', 'Safety-checked')}
             </span>
           </span>
         </div>
 
         {showUr && (
           <p dir="rtl" lang="ur" className="text-base sm:text-lg font-medium text-[#142017] font-urdu text-right">
-            {diagnosis.finalReplyUrdu}
+            {displayedUrduReply}
           </p>
         )}
 
@@ -400,22 +403,28 @@ export function DiagnosisResultCard({
                 style={{ width: `${conf.pct}%` }}
               />
             </div>
+          </div>
 
-            {cropDoctorUsedFallback && (
-              <div className="mt-3 pt-2.5 border-t border-black/10 text-xs sm:text-sm space-y-0.5">
+          {(diagnosis.cropDoctorFallbackUsed || cropDoc.fallbackUsed) && (
+            <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 flex items-start gap-3 text-sm text-[#78350F] leading-relaxed">
+              <AlertCircle className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <strong className="font-bold block">
+                  {t('فال بیک ماڈل استعمال ہوا', 'Fallback Model Used')}
+                </strong>
                 {showUr && (
-                  <p dir="rtl" lang="ur" className="font-urdu text-right">
-                    نوٹ: سرور مصروف ہونے کی وجہ سے تشخیص متبادل تیز ماڈل پر کی گئی ہے، اس لیے اعتماد کچھ کم ہو سکتا ہے۔
+                  <p>
+                    یہ تشخیص فال بیک ماڈل سے کی گئی ہے، اس لیے اعتماد کم ہو سکتا ہے۔ مقامی زرعی آفیسر سے تصدیق ضرور کریں۔
                   </p>
                 )}
                 {showEn && (
-                  <p dir="ltr" className="text-start">
-                    Note: Diagnosis ran on the fallback Flash-Lite model, so confidence may be lower.
+                  <p dir={isRtl ? 'ltr' : undefined} className="text-xs text-[#92400E] text-start">
+                    This diagnosis used a fallback model, so confidence may be lower. Please confirm with your local agriculture officer.
                   </p>
                 )}
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {cropDoc.needs_expert && (
             <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 flex items-start gap-3 text-sm text-[#78350F] leading-relaxed">
@@ -525,23 +534,19 @@ export function DiagnosisResultCard({
             {diagnosis.agentTrace.map((step, index) => {
               const agentPair = AGENT_PAIRS[step.agent];
               const agentName = agentPair ? t(agentPair[0], agentPair[1]) : step.agent;
-              const isNoGemini = step.model_used.startsWith('none');
               return (
-                <div key={`${step.agent}-${index}`} className="p-4 space-y-2">
+                <div key={`${step.agent}-${index}`} className="p-4 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#ECF7F0] border border-[#B8DEC6] text-xs font-bold text-[#0F5C2E]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-[#157A3D]">
                         {index + 1}. {agentName}
                       </span>
-                      {step.fallback_used ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FEF7EC] border border-[#F6D7A7] text-[11px] font-bold text-[#92400E]">
-                          {t(`متبادل ماڈل (${step.model_used})`, `Fallback · ${step.model_used}`)}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#F3F6F0] border border-[#DCE3D7] text-[11px] font-semibold text-[#4A594E]">
-                          {isNoGemini
-                            ? t('بغیر AI (موسم/ڈیٹا)', 'No Gemini · Rules/Template')
-                            : step.model_used}
+                      <span className="inline-flex items-center rounded-full bg-[#EEF5EB] border border-[#C6DBC0] px-2 py-0.5 text-[10px] font-bold text-[#124E2A]">
+                        {step.model_used}
+                      </span>
+                      {step.fallback_used && (
+                        <span className="inline-flex items-center rounded-full bg-[#FEF7EC] border border-[#F6D7A7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">
+                          {t('فال بیک', 'Fallback')}
                         </span>
                       )}
                     </div>

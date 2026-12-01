@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, Mic, Pause, Play, RotateCcw, Square, Trash2 } from 'lucide-react';
+import { Loader2, Mic, Pause, Play, RotateCcw, Square, Trash2 } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 
 export interface RecordedAudio {
@@ -29,9 +29,7 @@ function pickSupportedAudioMime(): string {
     'audio/ogg',
   ];
   for (const type of candidates) {
-    if (MediaRecorder.isTypeSupported(type)) {
-      return type;
-    }
+    if (MediaRecorder.isTypeSupported(type)) return type;
   }
   return '';
 }
@@ -40,6 +38,10 @@ function formatSeconds(sec: number): string {
   const mins = Math.floor(sec / 60);
   const rem = sec % 60;
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function detectTextDir(text: string): 'rtl' | 'ltr' {
+  return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(text) ? 'rtl' : 'ltr';
 }
 
 export function VoiceRecorderCard({
@@ -54,7 +56,8 @@ export function VoiceRecorderCard({
   const [elapsedSec, setElapsedSec] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [showTextBox, setShowTextBox] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [transcribeError, setTranscribeError] = useState<string | null>(null);
   const [audioBars, setAudioBars] = useState<number[]>([22, 34, 42, 28, 36, 26, 30]);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -91,6 +94,46 @@ export function VoiceRecorderCard({
     };
   }, []);
 
+  const transcribeAudio = async (audio: { base64: string; mimeType: string }) => {
+    setIsTranscribing(true);
+    setTranscribeError(null);
+    try {
+      const response = await fetch('/api/transcribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audioBase64: audio.base64,
+          audioMimeType: audio.mimeType,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        transcript?: string;
+        error?: string;
+      };
+      if (!response.ok || !data.transcript) {
+        throw new Error(
+          data.error ||
+            t(
+              'آواز سمجھ نہیں آئی۔ براہ کرم نیچے لکھ دیں۔',
+              'Could not transcribe audio. Please type your question below.'
+            )
+        );
+      }
+      onTextQuestionChange(data.transcript.trim());
+    } catch (err) {
+      setTranscribeError(
+        err instanceof Error
+          ? err.message
+          : t(
+              'آواز سمجھ نہیں آئی۔ براہ کرم نیچے لکھ دیں۔',
+              'Could not transcribe audio. Please type your question below.'
+            )
+      );
+    } finally {
+      setIsTranscribing(false);
+    }
+  };
+
   const stopRecording = () => {
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
@@ -100,8 +143,9 @@ export function VoiceRecorderCard({
   };
 
   const startRecording = async () => {
-    if (disabled || isRecording) return;
+    if (disabled || isRecording || isTranscribing) return;
     setMicError(null);
+    setTranscribeError(null);
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setMicError(
@@ -110,7 +154,6 @@ export function VoiceRecorderCard({
           'Microphone recording is not supported here. Type your question below.'
         )
       );
-      setShowTextBox(true);
       return;
     }
 
@@ -127,20 +170,13 @@ export function VoiceRecorderCard({
       chunksRef.current = [];
 
       recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          chunksRef.current.push(event.data);
-        }
+        if (event.data && event.data.size > 0) chunksRef.current.push(event.data);
       };
 
       recorder.onstop = () => {
-        const finalDuration = Math.max(
-          1,
-          Math.round((Date.now() - startTimeRef.current) / 1000)
-        );
-        const resolvedMime =
-          (recorder.mimeType || mimeType || 'audio/webm').split(';')[0].trim();
+        const finalDuration = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
+        const resolvedMime = (recorder.mimeType || mimeType || 'audio/webm').split(';')[0].trim();
         const blob = new Blob(chunksRef.current, { type: resolvedMime });
-
         cleanupRecordingResources();
 
         if (blob.size < 200) {
@@ -163,16 +199,16 @@ export function VoiceRecorderCard({
             );
             return;
           }
-          if (recordedAudio?.objectUrl) {
-            URL.revokeObjectURL(recordedAudio.objectUrl);
-          }
+          if (recordedAudio?.objectUrl) URL.revokeObjectURL(recordedAudio.objectUrl);
           const objectUrl = URL.createObjectURL(blob);
-          onAudioChange({
+          const nextAudio = {
             base64,
             mimeType: resolvedMime,
             objectUrl,
             durationSec: Math.min(MAX_DURATION_SEC, finalDuration),
-          });
+          };
+          onAudioChange(nextAudio);
+          void transcribeAudio(nextAudio);
         };
         reader.readAsDataURL(blob);
       };
@@ -189,7 +225,6 @@ export function VoiceRecorderCard({
           analyser.fftSize = 32;
           source.connect(analyser);
           const dataArray = new Uint8Array(analyser.frequencyBinCount);
-
           const updateBars = () => {
             analyser.getByteFrequencyData(dataArray);
             const nextBars = [0, 1, 2, 3, 4, 5, 6].map((idx) => {
@@ -202,20 +237,17 @@ export function VoiceRecorderCard({
           rafRef.current = window.requestAnimationFrame(updateBars);
         }
       } catch {
-        // Optional visualizer
+        // optional visualizer
       }
 
       startTimeRef.current = Date.now();
       setElapsedSec(0);
       setIsRecording(true);
       recorder.start(250);
-
       timerRef.current = window.setInterval(() => {
         const secs = Math.floor((Date.now() - startTimeRef.current) / 1000);
         setElapsedSec(secs);
-        if (secs >= MAX_DURATION_SEC) {
-          stopRecording();
-        }
+        if (secs >= MAX_DURATION_SEC) stopRecording();
       }, 250);
     } catch (err) {
       cleanupRecordingResources();
@@ -235,7 +267,6 @@ export function VoiceRecorderCard({
           )
         );
       }
-      setShowTextBox(true);
     }
   };
 
@@ -252,147 +283,101 @@ export function VoiceRecorderCard({
   };
 
   const handleClearAudio = () => {
-    if (audioElementRef.current) {
-      audioElementRef.current.pause();
-    }
+    if (audioElementRef.current) audioElementRef.current.pause();
     setIsPlaying(false);
-    if (recordedAudio?.objectUrl) {
-      URL.revokeObjectURL(recordedAudio.objectUrl);
-    }
+    if (recordedAudio?.objectUrl) URL.revokeObjectURL(recordedAudio.objectUrl);
     onAudioChange(null);
   };
 
+  const textDir = textQuestion.trim() ? detectTextDir(textQuestion) : isRtl ? 'rtl' : 'ltr';
+
   return (
     <section className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div>
-          <h2 className="text-lg sm:text-xl font-bold text-[#142017]">
-            {t('۱. اپنا سوال بول کر ریکارڈ کریں', '1. Record Your Question')}
-          </h2>
-          {showUr && (
-            <p className="text-sm text-[#4A594E] mt-0.5">
-              فصل کی بیماری، کیڑے، موسم یا منڈی ریٹ کے بارے میں اردو یا انگریزی میں پوچھیں
-            </p>
-          )}
-          {showEn && (
-            <p dir={isRtl ? 'ltr' : undefined} className="text-xs text-[#6E7D72] text-start mt-0.5">
-              Ask in Urdu or English about crop disease, pests, weather, or market prices
-            </p>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowTextBox((v) => !v)}
-          className="min-h-[48px] px-4 py-2 rounded-2xl border border-[#DCE3D7] bg-[#F7F9F6] text-xs sm:text-sm font-semibold text-[#142017] hover:bg-[#EEF2EB] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
-        >
-          <Keyboard className="w-4 h-4 text-[#157A3D]" />
-          <span>
-            {showTextBox
-              ? t('لکھائی چھپائیں', 'Hide', ' / ')
-              : t('لکھ کر پوچھیں', 'Type', ' / ')}
-          </span>
-        </button>
+      <div className="mb-5">
+        <h2 className="text-lg sm:text-xl font-bold text-[#142017]">
+          {t('۱. اپنا سوال بول کر ریکارڈ کریں', '1. Record Your Question')}
+        </h2>
+        {showUr && (
+          <p className="text-sm text-[#4A594E] mt-0.5">
+            اردو یا انگریزی میں بولیں۔ آواز سرور پر Gemini سے سمجھی جائے گی اور متن نیچے آ جائے گا۔
+          </p>
+        )}
+        {showEn && (
+          <p dir={isRtl ? 'ltr' : undefined} className="text-xs text-[#6E7D72] text-start mt-0.5">
+            Speak in Urdu or English. Gemini transcribes it on the server and fills the question box.
+          </p>
+        )}
       </div>
 
-      {!recordedAudio ? (
-        <button
-          type="button"
-          onClick={isRecording ? stopRecording : startRecording}
-          disabled={disabled}
-          aria-pressed={isRecording}
-          aria-label={
-            isRecording
-              ? t('ریکارڈنگ بند کریں', 'Stop recording')
-              : t('آواز ریکارڈ کرنے کے لیے دبائیں', 'Tap to record voice')
-          }
-          className={`w-full min-h-[188px] rounded-3xl px-6 py-6 flex flex-col items-center justify-center gap-4 transition-transform active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#157A3D] ${
-            isRecording
-              ? 'bg-[#B91C1C] text-white shadow-sm'
-              : 'bg-[#157A3D] hover:bg-[#106130] text-white shadow-sm'
-          } disabled:opacity-50`}
-        >
-          {/* Large Tactile Mic Emblem with Concentric Recording Ripple Animation */}
-          <div className="relative flex items-center justify-center w-24 h-24">
-            {isRecording && (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-0 rounded-full bg-white/30 recording-ring-1 pointer-events-none"
-                />
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-0 rounded-full bg-white/25 recording-ring-2 pointer-events-none"
-                />
-              </>
-            )}
-            <span
-              className={`relative z-10 w-20 h-20 rounded-full flex items-center justify-center transition-transform duration-200 ${
-                isRecording ? 'bg-white text-[#B91C1C] scale-105' : 'bg-white/20 text-white'
-              }`}
-            >
-              {isRecording ? <Square className="w-9 h-9 fill-current" /> : <Mic className="w-10 h-10" />}
-            </span>
-          </div>
+      <button
+        type="button"
+        onClick={isRecording ? stopRecording : startRecording}
+        disabled={disabled || isTranscribing}
+        aria-pressed={isRecording}
+        aria-label={
+          isRecording
+            ? t('ریکارڈنگ بند کریں', 'Stop recording')
+            : t('آواز ریکارڈ کرنے کے لیے دبائیں', 'Tap to record voice')
+        }
+        className={`w-full min-h-[200px] rounded-3xl px-6 py-6 flex flex-col items-center justify-center gap-4 transition-transform active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#157A3D] ${
+          isRecording
+            ? 'bg-[#B91C1C] text-white shadow-sm'
+            : 'bg-[#157A3D] hover:bg-[#106130] text-white shadow-sm'
+        } disabled:opacity-50`}
+      >
+        <div className="relative flex items-center justify-center w-28 h-28 sm:w-32 sm:h-32">
+          {isRecording && (
+            <>
+              <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white/30 recording-ring-1 pointer-events-none" />
+              <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white/25 recording-ring-2 pointer-events-none" />
+            </>
+          )}
+          <span
+            className={`relative z-10 w-24 h-24 sm:w-28 sm:h-28 rounded-full flex items-center justify-center transition-transform duration-200 ${
+              isRecording ? 'bg-white text-[#B91C1C] scale-105' : 'bg-white/20 text-white'
+            }`}
+          >
+            {isRecording ? <Square className="w-10 h-10 sm:w-12 sm:h-12 fill-current" /> : <Mic className="w-12 h-12 sm:w-14 sm:h-14" />}
+          </span>
+        </div>
 
-          {isRecording ? (
-            <div className="flex flex-col items-center gap-2.5 text-center">
-              {showUr && (
-                <span className="text-lg sm:text-xl font-bold">
-                  ریکارڈنگ جاری ہے — بند کرنے کے لیے دبائیں
-                </span>
-              )}
-              {showEn && (
-                <span className={showUr ? 'text-xs sm:text-sm text-white/90' : 'text-lg sm:text-xl font-bold'}>
-                  Recording active — Tap to stop
-                </span>
-              )}
-              <div className="flex items-center gap-4">
-                <div className="flex items-end gap-1.5 h-8" aria-hidden="true">
-                  {audioBars.map((height, i) => (
-                    <span
-                      key={i}
-                      className="w-2 rounded-full bg-white/95 transition-transform duration-100"
-                      style={{ height: `${height}%` }}
-                    />
-                  ))}
-                </div>
-                <span
-                  dir="ltr"
-                  className="tabular-nums text-base font-bold bg-black/25 px-3.5 py-1 rounded-xl"
-                >
-                  {formatSeconds(elapsedSec)}
-                </span>
+        {isRecording ? (
+          <div className="flex flex-col items-center gap-2.5 text-center">
+            {showUr && <span className="text-lg sm:text-xl font-bold">ریکارڈنگ جاری ہے — بند کرنے کے لیے دبائیں</span>}
+            {showEn && (
+              <span className={showUr ? 'text-xs sm:text-sm text-white/90' : 'text-lg sm:text-xl font-bold'}>
+                Recording active — Tap to stop
+              </span>
+            )}
+            <div className="flex items-center gap-4">
+              <div className="flex items-end gap-1.5 h-8" aria-hidden="true">
+                {audioBars.map((height, i) => (
+                  <span
+                    key={i}
+                    className="w-2 rounded-full bg-white/95 transition-transform duration-100"
+                    style={{ height: `${height}%` }}
+                  />
+                ))}
               </div>
-            </div>
-          ) : (
-            <div className="text-center space-y-1">
-              {showUr && (
-                <span className="block text-xl sm:text-2xl font-bold">
-                  بولنے کے لیے بڑا مائیک دبائیں
-                </span>
-              )}
-              {showEn && (
-                <span
-                  className={`block ${
-                    showUr
-                      ? 'text-sm sm:text-base font-semibold text-white/95'
-                      : 'text-xl sm:text-2xl font-bold'
-                  }`}
-                >
-                  Tap Big Mic to Speak
-                </span>
-              )}
-              <span className="block text-xs sm:text-sm text-white/85 pt-0.5">
-                {t(
-                  'فصل، پتے کی علامات، سپرے یا منڈی ریٹ',
-                  'Ask about crop, symptoms, spray or mandi rates'
-                )}
+              <span dir="ltr" className="tabular-nums text-base font-bold bg-black/25 px-3.5 py-1 rounded-xl">
+                {formatSeconds(elapsedSec)}
               </span>
             </div>
-          )}
-        </button>
-      ) : (
-        <div className="bg-[#F3F7F0] border border-[#C9DBC4] rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+          </div>
+        ) : (
+          <div className="text-center space-y-1">
+            {showUr && <span className="block text-xl sm:text-2xl font-bold">بولنے کے لیے بڑا مائیک دبائیں</span>}
+            {showEn && (
+              <span className={`block ${showUr ? 'text-sm sm:text-base font-semibold text-white/95' : 'text-xl sm:text-2xl font-bold'}`}>
+                Tap Big Mic to Speak
+              </span>
+            )}
+          </div>
+        )}
+      </button>
+
+      {recordedAudio && (
+        <div className="mt-4 bg-[#F3F7F0] border border-[#C9DBC4] rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
           <audio
             ref={audioElementRef}
             src={recordedAudio.objectUrl}
@@ -425,7 +410,7 @@ export function VoiceRecorderCard({
                   handleClearAudio();
                   void startRecording();
                 }}
-                disabled={disabled}
+                disabled={disabled || isTranscribing}
                 aria-label={t('دوبارہ ریکارڈ کریں', 'Re-record')}
                 className="min-h-[52px] px-4 rounded-2xl border border-[#DCE3D7] bg-white text-[#142017] text-xs sm:text-sm font-semibold hover:bg-[#F3F6F0] flex items-center gap-2 whitespace-nowrap"
               >
@@ -435,7 +420,7 @@ export function VoiceRecorderCard({
               <button
                 type="button"
                 onClick={handleClearAudio}
-                disabled={disabled}
+                disabled={disabled || isTranscribing}
                 aria-label={t('آواز حذف کریں', 'Delete recording')}
                 className="min-h-[52px] min-w-[52px] px-4 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] text-sm font-semibold hover:bg-[#FEE2E2] flex items-center justify-center"
               >
@@ -446,34 +431,45 @@ export function VoiceRecorderCard({
         </div>
       )}
 
+      {isTranscribing && (
+        <div className="mt-3 text-sm text-[#0F5C2E] bg-[#ECF7F0] border border-[#B8DEC6] rounded-xl px-4 py-3 flex items-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+          <span>{t('آواز لکھی جا رہی ہے...', 'Transcribing your voice...')}</span>
+        </div>
+      )}
+
       {micError && (
         <p className="mt-3 text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-4 py-3">
           {micError}
         </p>
       )}
 
-      {(showTextBox || textQuestion.trim().length > 0) && (
-        <div className="mt-4">
-          <label
-            htmlFor="farmer-text-question"
-            className="block text-sm font-bold text-[#142017] mb-2"
-          >
-            {t('اپنا سوال لکھیں (اختیاری)', 'Type your question (optional)')}
-          </label>
-          <textarea
-            id="farmer-text-question"
-            rows={3}
-            disabled={disabled}
-            value={textQuestion}
-            onChange={(e) => onTextQuestionChange(e.target.value)}
-            placeholder={t(
-              'مثال: گندم کے پتوں پر زرد دھاریاں ہیں، کیا آج سپرے کر سکتے ہیں؟',
-              'e.g., Yellow stripes on my wheat leaves, can I spray today?'
-            )}
-            className="w-full rounded-2xl border border-[#CED7CA] bg-[#FAFBF9] px-4 py-3 text-base text-[#142017] placeholder:text-[#6E7D72] focus:outline-none focus:ring-2 focus:ring-[#157A3D] focus:border-[#157A3D]"
-          />
-        </div>
+      {transcribeError && (
+        <p className="mt-3 text-sm text-[#92400E] bg-[#FEF7EC] border border-[#F6D7A7] rounded-xl px-4 py-3">
+          {transcribeError}
+        </p>
       )}
+
+      <div className="mt-4">
+        <label htmlFor="farmer-text-question" className="block text-sm font-bold text-[#142017] mb-2">
+          {t('آپ کا سوال (بھیجنے سے پہلے درست کر سکتے ہیں)', 'Your question (edit before sending)')}
+        </label>
+        <textarea
+          id="farmer-text-question"
+          rows={4}
+          disabled={disabled}
+          value={textQuestion}
+          onChange={(e) => onTextQuestionChange(e.target.value)}
+          dir={textDir}
+          placeholder={t(
+            'یہاں آواز سے لکھا ہوا متن آئے گا، یا آپ خود لکھ سکتے ہیں...',
+            'Transcript will appear here, or you can type your question...'
+          )}
+          className={`w-full rounded-2xl border border-[#CED7CA] bg-[#FAFBF9] px-4 py-3 text-base text-[#142017] placeholder:text-[#6E7D72] focus:outline-none focus:ring-2 focus:ring-[#157A3D] focus:border-[#157A3D] ${
+            textDir === 'rtl' ? 'text-right font-urdu' : 'text-left'
+          }`}
+        />
+      </div>
     </section>
   );
 }
