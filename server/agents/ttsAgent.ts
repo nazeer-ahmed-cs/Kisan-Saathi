@@ -93,6 +93,7 @@ export async function runTtsAgent(params: {
     apiKey: params.apiKey,
     apiVersion: 'v1alpha',
     httpOptions: {
+      timeout: 25000,
       headers: {
         'User-Agent': 'aistudio-build',
       },

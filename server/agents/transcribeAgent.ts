@@ -61,7 +61,10 @@ export async function runTranscribeAgent(params: {
         ],
       },
     },
-    params.retryOptions
+    {
+      ...params.retryOptions,
+      fallbackModel: 'gemini-3.1-flash-lite',
+    }
   );
 
   const transcribed = (response.text ?? '').trim().slice(0, 1950);

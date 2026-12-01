@@ -208,7 +208,10 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
         },
       },
     },
-    input.retryOptions
+    {
+      ...input.retryOptions,
+      fallbackModel: 'gemini-3.1-flash-lite',
+    }
   );
 
   const rawText = (response.text ?? '').trim();

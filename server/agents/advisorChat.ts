@@ -3,7 +3,9 @@ import {
   TtlCache,
   createGeminiClient,
   hashRequestParts,
+  isModelInCooldown,
   isRateLimitOrBusyError,
+  markModelCooldown,
 } from './geminiClient.ts';
 
 export interface ChatTurnInput {
@@ -80,48 +82,70 @@ export async function streamAdvisorChatAgent(
     : '';
   const systemInstruction =
     CHATBOT_BASE_INSTRUCTION + buildLanguageInstruction(langMode) + contextSuffix;
-  const model = input.fastMode ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
 
-  const delays = [1000, 2000]; // Up to 3 tries total
+  const primaryModel = input.fastMode ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
+  const fallbackModel = 'gemini-3.1-flash-lite';
+  const activeModel =
+    primaryModel !== fallbackModel && isModelInCooldown(primaryModel)
+      ? fallbackModel
+      : primaryModel;
+
+  const runStreamForModel = async (modelToUse: string): Promise<boolean> => {
+    let fullText = '';
+    const chat = ai.chats.create({
+      model: modelToUse,
+      history: formattedHistory,
+      config: { systemInstruction },
+    });
+
+    const streamResponse = await chat.sendMessageStream({
+      message: input.message,
+    });
+
+    for await (const chunk of streamResponse) {
+      const text = chunk.text ?? '';
+      if (text) {
+        fullText += text;
+        onChunk(text);
+      }
+    }
+
+    if (fullText.trim().length > 0) {
+      chatCache.set(cacheKey, fullText);
+      return true;
+    }
+    return false;
+  };
+
+  const delays = [1000, 2000]; // Up to 3 tries total on primary
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= delays.length; attempt++) {
-    let fullText = '';
     try {
-      const chat = ai.chats.create({
-        model,
-        history: formattedHistory,
-        config: { systemInstruction },
-      });
-
-      const streamResponse = await chat.sendMessageStream({
-        message: input.message,
-      });
-
-      for await (const chunk of streamResponse) {
-        const text = chunk.text ?? '';
-        if (text) {
-          fullText += text;
-          onChunk(text);
-        }
-      }
-
-      if (fullText.trim().length > 0) {
-        chatCache.set(cacheKey, fullText);
-      }
+      await runStreamForModel(activeModel);
       return;
     } catch (err) {
       lastError = err;
-      const canRetry =
-        fullText.length === 0 && isRateLimitOrBusyError(err) && attempt < delays.length;
-      if (!canRetry) {
+      if (!isRateLimitOrBusyError(err)) {
         throw err;
       }
-      onStatus?.(
-        'The server is busy, retrying...',
-        'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...'
-      );
-      await sleepMs(delays[attempt]);
+
+      if (attempt < delays.length) {
+        onStatus?.(
+          'The server is busy, retrying...',
+          'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...'
+        );
+        await sleepMs(delays[attempt]);
+        continue;
+      }
+
+      if (activeModel !== fallbackModel) {
+        markModelCooldown(activeModel);
+        await runStreamForModel(fallbackModel);
+        return;
+      }
+
+      throw err;
     }
   }
 

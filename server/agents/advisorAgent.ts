@@ -114,7 +114,10 @@ export async function runAdvisorAgent(params: {
         },
       },
     },
-    params.retryOptions
+    {
+      ...params.retryOptions,
+      fallbackModel: 'gemini-3.1-flash-lite',
+    }
   );
 
   const raw = (response.text ?? '').trim();

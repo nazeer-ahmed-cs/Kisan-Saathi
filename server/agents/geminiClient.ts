@@ -79,6 +79,7 @@ export function createGeminiClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
+      timeout: 25000,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -96,17 +97,21 @@ export function isRateLimitOrBusyError(err: unknown): boolean {
     upper.includes('QUOTA') ||
     upper.includes('RATE_LIMIT') ||
     upper.includes('503') ||
-    upper.includes('UNAVAILABLE')
+    upper.includes('UNAVAILABLE') ||
+    upper.includes('TIMEOUT') ||
+    upper.includes('TIMED OUT')
   );
 }
 
 function isRetryableGeminiError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
+  const upper = msg.toUpperCase();
   return (
     isRateLimitOrBusyError(err) ||
-    msg.includes('DEADLINE_EXCEEDED') ||
-    msg.includes('ECONNRESET') ||
-    msg.includes('ETIMEDOUT')
+    upper.includes('DEADLINE_EXCEEDED') ||
+    upper.includes('ECONNRESET') ||
+    upper.includes('ETIMEDOUT') ||
+    upper.includes('ABORT')
   );
 }
 
@@ -116,10 +121,59 @@ function sleepMs(ms: number): Promise<void> {
 
 export interface RetryOptions {
   onRetry?: (attempt: number, delayMs: number, err: unknown) => void;
+  fallbackModel?: string;
+}
+
+const MODEL_COOLDOWN_MS = 60 * 1000;
+const modelCooldownUntil = new Map<string, number>();
+
+export function isModelInCooldown(model: string): boolean {
+  const until = modelCooldownUntil.get(model);
+  if (!until) return false;
+  if (Date.now() > until) {
+    modelCooldownUntil.delete(model);
+    return false;
+  }
+  return true;
+}
+
+export function markModelCooldown(model: string, durationMs = MODEL_COOLDOWN_MS): void {
+  modelCooldownUntil.set(model, Date.now() + durationMs);
+}
+
+function buildFallbackParams(
+  params: GenerateContentParameters,
+  fallbackModel: string
+): GenerateContentParameters {
+  const nextConfig = params.config ? { ...params.config } : undefined;
+  if (nextConfig && fallbackModel === 'gemini-3.1-flash-lite' && 'thinkingConfig' in nextConfig) {
+    delete nextConfig.thinkingConfig;
+  }
+  return {
+    ...params,
+    model: fallbackModel,
+    config: nextConfig,
+  };
+}
+
+async function runWithShortRetry(
+  ai: GoogleGenAI,
+  params: GenerateContentParameters,
+  onRetry?: (attempt: number, delayMs: number, err: unknown) => void
+): Promise<GenerateContentResponse> {
+  try {
+    return await ai.models.generateContent(params);
+  } catch (err) {
+    if (!isRetryableGeminiError(err)) throw err;
+    onRetry?.(1, 1500, err);
+    await sleepMs(1500);
+    return ai.models.generateContent(params);
+  }
 }
 
 /**
- * Runs ai.models.generateContent with exponential backoff (up to 3 tries) on 429/503/transient errors.
+ * Runs ai.models.generateContent with exponential backoff (up to 3 tries) on 429/503/transient errors,
+ * and falls back to a lightweight Flash model if the primary model quota is exhausted.
  */
 export async function generateContentWithRetry(
   ai: GoogleGenAI,
@@ -127,6 +181,12 @@ export async function generateContentWithRetry(
   options?: RetryOptions
 ): Promise<GenerateContentResponse> {
   const delays = [1000, 2000]; // Up to 3 tries total (initial + 2 exponential backoff retries)
+  const fallbackModel = options?.fallbackModel;
+
+  if (fallbackModel && fallbackModel !== params.model && isModelInCooldown(params.model)) {
+    return runWithShortRetry(ai, buildFallbackParams(params, fallbackModel), options?.onRetry);
+  }
+
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= delays.length; attempt++) {
@@ -135,6 +195,18 @@ export async function generateContentWithRetry(
     } catch (err) {
       lastError = err;
       if (!isRetryableGeminiError(err) || attempt >= delays.length) {
+        if (
+          fallbackModel &&
+          fallbackModel !== params.model &&
+          isRateLimitOrBusyError(err)
+        ) {
+          markModelCooldown(params.model);
+          return runWithShortRetry(
+            ai,
+            buildFallbackParams(params, fallbackModel),
+            options?.onRetry
+          );
+        }
         throw err;
       }
       const delayMs = delays[attempt];
