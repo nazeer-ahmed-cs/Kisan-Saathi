@@ -138,26 +138,30 @@ export function MarketPricesCard() {
               return (
                 <div
                   key={item.crop}
-                  className="rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-3.5 flex items-center justify-between gap-3"
+                  className="min-w-0 rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-3.5 flex flex-col gap-2"
                 >
-                  <div className="min-w-0">
-                    <h3 className="text-sm sm:text-base font-bold text-[#142017]">
-                      {cropPair ? t(cropPair[0], cropPair[1]) : item.crop}
-                    </h3>
-                    <span dir="ltr" className="text-xs text-[#6E7D72] tabular-nums block">
-                      {item.date}
+                  <h3 className="text-sm sm:text-base font-bold text-[#142017] leading-snug break-words">
+                    {cropPair ? t(cropPair[0], cropPair[1]) : item.crop}
+                  </h3>
+
+                  <div dir="ltr" className="min-w-0 text-start">
+                    <span className="block text-xl sm:text-2xl font-bold text-[#142017] tabular-nums leading-tight break-words whitespace-normal [overflow-wrap:anywhere]">
+                      Rs {item.latestPricePkr.toLocaleString('en-US')}
+                    </span>
+                    <span className="block text-xs sm:text-sm font-semibold text-[#4A594E] tabular-nums">
+                      / {item.unit}
                     </span>
                   </div>
 
-                  <div className="text-end shrink-0">
-                    <span dir="ltr" className="block text-sm sm:text-base font-bold text-[#142017] tabular-nums">
-                      Rs {item.latestPricePkr.toLocaleString('en-US')} / {item.unit}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                    <span dir="ltr" className="text-xs text-[#6E7D72] tabular-nums shrink-0">
+                      {item.date}
                     </span>
                     <span
-                      className={`inline-flex items-center justify-end gap-0.5 text-xs font-bold tabular-nums ${trend.color}`}
+                      className={`inline-flex items-center gap-1 min-w-0 max-w-full rounded-full px-2 py-0.5 text-xs font-bold tabular-nums whitespace-normal break-words ${trend.color} bg-white/70 border border-[#E5EBE1]`}
                     >
-                      <TrendIcon className="w-3.5 h-3.5" />
-                      <span>{trend.text}</span>
+                      <TrendIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="min-w-0 break-words [overflow-wrap:anywhere]">{trend.text}</span>
                     </span>
                   </div>
                 </div>
