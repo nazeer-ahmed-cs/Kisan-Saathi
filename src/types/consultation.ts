@@ -61,6 +61,7 @@ export interface SavedConsultation extends ConsultationInputMeta {
   userId: string;
   question: string;
   finalReplyUrdu: string;
+  finalReplyEnglish?: string;
   crop: string;
   problem: string;
   type: ProblemType;
@@ -69,16 +70,22 @@ export interface SavedConsultation extends ConsultationInputMeta {
   recommended_actions: string[];
   needs_expert: boolean;
   agentsCalled: string[];
+  agentTrace: AgentTraceStep[];
+  diagnosisJson: string;
+  photoThumbnail?: string;
   createdAtMs: number;
+  localOnly?: boolean;
 }
 
 /**
- * Volumetric bounds synchronized strictly with firebase-blueprint.json and firestore.rules
+ * Volumetric bounds synchronized with firebase-blueprint.json and firestore.rules.
+ * Keep diagnosisJson/photoThumbnail small to stay well under Firestore's 1 MiB doc limit.
  */
 export const FIELD_LIMITS = {
   userIdMax: 128,
   questionMax: 2000,
   finalReplyUrduMax: 4000,
+  finalReplyEnglishMax: 4000,
   cropMax: 100,
   problemMax: 2500,
   symptomsMaxCount: 10,
@@ -87,5 +94,9 @@ export const FIELD_LIMITS = {
   actionMaxLength: 500,
   agentsCalledMaxCount: 10,
   agentNameMaxLength: 60,
+  agentTraceMaxCount: 12,
+  agentTraceJsonMax: 12000,
+  diagnosisJsonMax: 20000,
+  photoThumbnailMax: 140000,
   audioDurationMaxSec: 300,
 } as const;

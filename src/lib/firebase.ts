@@ -2,6 +2,8 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  linkWithPopup,
+  signInAnonymously,
   signInWithPopup,
   signOut,
   type User,
@@ -24,6 +26,7 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
   FIELD_LIMITS,
+  type AgentTraceStep,
   type ConsultationInputMeta,
   type DiagnosisResponse,
   type ProblemType,
@@ -100,7 +103,27 @@ async function testConnection() {
 }
 void testConnection();
 
+export async function ensureAnonymousAuth(): Promise<User> {
+  if (auth.currentUser) return auth.currentUser;
+  const credential = await signInAnonymously(auth);
+  return credential.user;
+}
+
 export async function signInWithGoogle(): Promise<User> {
+  const current = auth.currentUser;
+  if (current?.isAnonymous) {
+    try {
+      const linked = await linkWithPopup(current, googleProvider);
+      return linked.user;
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      if (code === 'auth/credential-already-in-use') {
+        const credential = await signInWithPopup(auth, googleProvider);
+        return credential.user;
+      }
+      throw error;
+    }
+  }
   const credential = await signInWithPopup(auth, googleProvider);
   return credential.user;
 }
@@ -123,10 +146,74 @@ function clampString(value: unknown, maxLen: number, fallback = ''): string {
   return trimmed.slice(0, maxLen);
 }
 
+function sanitizeTrace(trace: unknown): AgentTraceStep[] {
+  if (!Array.isArray(trace)) return [];
+  return trace.slice(0, FIELD_LIMITS.agentTraceMaxCount).map((step) => {
+    const s = (step || {}) as Record<string, unknown>;
+    return {
+      agent: clampString(s.agent, FIELD_LIMITS.agentNameMaxLength, 'agent'),
+      model_used: clampString(s.model_used, 120, 'unknown'),
+      input_summary: clampString(s.input_summary, 500, ''),
+      output_summary: clampString(s.output_summary, 500, ''),
+      duration_ms: Math.max(0, Math.round(Number(s.duration_ms) || 0)),
+      fallback_used: Boolean(s.fallback_used),
+    };
+  });
+}
+
+function boundedJson(value: unknown, maxLen: number): string {
+  try {
+    const json = JSON.stringify(value) ?? '{}';
+    return json.length <= maxLen ? json : json.slice(0, maxLen);
+  } catch {
+    return '{}';
+  }
+}
+
+export async function createPhotoThumbnail(
+  dataUrl: string,
+  maxBytes = FIELD_LIMITS.photoThumbnailMax
+): Promise<string | undefined> {
+  if (!dataUrl || typeof document === 'undefined') return undefined;
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('thumbnail-load-failed'));
+    image.src = dataUrl;
+  });
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return undefined;
+
+  let width = img.width || 1;
+  let height = img.height || 1;
+  const maxDim = 320;
+  if (width > height && width > maxDim) {
+    height = Math.round((height * maxDim) / width);
+    width = maxDim;
+  } else if (height > maxDim) {
+    width = Math.round((width * maxDim) / height);
+    height = maxDim;
+  }
+
+  for (let scale = 1; scale >= 0.35; scale -= 0.15) {
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (let quality = 0.72; quality >= 0.35; quality -= 0.1) {
+      const out = canvas.toDataURL('image/jpeg', quality);
+      if (out.length <= maxBytes) return out;
+    }
+  }
+  return undefined;
+}
+
 export async function saveConsultationToFirestore(
   userId: string,
   diagnosis: DiagnosisResponse,
-  meta: ConsultationInputMeta
+  meta: ConsultationInputMeta & { photoThumbnail?: string }
 ): Promise<string> {
   const path = 'consultations';
   const safeUserId = clampString(userId, FIELD_LIMITS.userIdMax);
@@ -169,7 +256,30 @@ export async function saveConsultationToFirestore(
     Math.min(FIELD_LIMITS.audioDurationMaxSec, Math.round(Number(meta.audioDurationSec) || 0))
   );
 
-  const payload = {
+  const agentTrace = sanitizeTrace(diagnosis.agentTrace);
+  const diagnosisJson = boundedJson(
+    {
+      crop: diagnosis.crop,
+      problem: diagnosis.problem,
+      type: diagnosis.type,
+      confidence: safeConfidence,
+      symptoms_seen: safeSymptoms,
+      recommended_actions: safeActions,
+      needs_expert: Boolean(diagnosis.needs_expert),
+      finalReplyUrdu: clampString(diagnosis.finalReplyUrdu, 1500),
+      finalReplyEnglish: clampString(diagnosis.finalReplyEnglish, 1500),
+      checkerApproved: diagnosis.checkerApproved,
+      checkerIssues: (diagnosis.checkerIssues || []).slice(0, 5),
+      correctedReply: clampString(diagnosis.correctedReply, 1500),
+      agentsCalled: safeAgents,
+      totalDurationMs: Math.max(0, Math.round(Number(diagnosis.totalDurationMs) || 0)),
+    },
+    FIELD_LIMITS.diagnosisJsonMax
+  );
+  const agentTraceJson = boundedJson(agentTrace, FIELD_LIMITS.agentTraceJsonMax);
+  const photoThumbnail = clampString(meta.photoThumbnail, FIELD_LIMITS.photoThumbnailMax);
+
+  const payload: Record<string, unknown> = {
     userId: safeUserId,
     question: clampString(diagnosis.question, FIELD_LIMITS.questionMax, 'Farm inquiry'),
     finalReplyUrdu: clampString(
@@ -195,6 +305,12 @@ export async function saveConsultationToFirestore(
     createdAt: serverTimestamp(),
   };
 
+  const finalReplyEnglish = clampString(diagnosis.finalReplyEnglish, FIELD_LIMITS.finalReplyEnglishMax);
+  if (finalReplyEnglish) payload.finalReplyEnglish = finalReplyEnglish;
+  if (agentTrace.length > 0) payload.agentTraceJson = agentTraceJson;
+  if (diagnosisJson) payload.diagnosisJson = diagnosisJson;
+  if (photoThumbnail) payload.photoThumbnail = photoThumbnail;
+
   try {
     const docRef = await addDoc(collection(db, path), payload);
     return docRef.id;
@@ -219,11 +335,20 @@ export function subscribeToConsultations(
         const ts = data.createdAt as Timestamp | null | undefined;
         const createdAtMs = ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now();
         const rawConf = Number(data.confidence ?? 0.5);
+        let agentTrace: AgentTraceStep[] = [];
+        if (typeof data.agentTraceJson === 'string') {
+          try {
+            agentTrace = sanitizeTrace(JSON.parse(data.agentTraceJson));
+          } catch {
+            agentTrace = [];
+          }
+        }
         return {
           id: docSnap.id,
           userId: String(data.userId ?? ''),
           question: String(data.question ?? ''),
           finalReplyUrdu: String(data.finalReplyUrdu ?? ''),
+          finalReplyEnglish: typeof data.finalReplyEnglish === 'string' ? data.finalReplyEnglish : undefined,
           crop: String(data.crop ?? 'General'),
           problem: String(data.problem ?? ''),
           type: sanitizeProblemType(String(data.type ?? 'unknown')),
@@ -238,6 +363,9 @@ export function subscribeToConsultations(
           agentsCalled: Array.isArray(data.agentsCalled)
             ? data.agentsCalled.map((a) => String(a))
             : [],
+          agentTrace,
+          diagnosisJson: typeof data.diagnosisJson === 'string' ? data.diagnosisJson : '',
+          photoThumbnail: typeof data.photoThumbnail === 'string' ? data.photoThumbnail : undefined,
           hasPhoto: Boolean(data.hasPhoto),
           hasAudio: Boolean(data.hasAudio),
           audioDurationSec: Number(data.audioDurationSec ?? 0),

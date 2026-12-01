@@ -71,6 +71,7 @@ export function HistoryList({
 
   const [playingItemId, setPlayingItemId] = useState<string | null>(null);
   const [loadingAudioId, setLoadingAudioId] = useState<string | null>(null);
+  const [traceOpenId, setTraceOpenId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -156,53 +157,24 @@ export function HistoryList({
     }
   };
 
-  if (!isSignedIn) {
-    return (
-      <section
-        dir={isRtl ? 'rtl' : 'ltr'}
-        className="bg-white border border-[#DCE3D7] rounded-3xl overflow-hidden"
+  const signInBanner = !isSignedIn ? (
+    <div className="rounded-2xl border border-[#DCE3D7] bg-[#F7F9F6] p-4 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+      <p className="text-sm text-[#4A594E]">
+        {t(
+          'گوگل لاگ ان کریں تاکہ یہ ریکارڈ آپ کے اکاؤنٹ سے جڑ جائے۔',
+          'Sign in with Google to tie this history to your account.'
+        )}
+      </p>
+      <button
+        type="button"
+        onClick={onSignIn}
+        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#157A3D] text-white text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap"
       >
-        <div className="relative h-44 bg-[#1B4328]">
-          {!heroImgFailed && (
-            <img
-              src="/src/assets/images/kisan_hero_farmland_1796054607576.jpg"
-              alt={t('طلوع آفتاب کے وقت پاکستان کے سرسبز کھیت', 'Pakistani green farmland at sunrise')}
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgFailed(true)}
-              className="w-full h-full object-cover"
-            />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent flex items-end p-5">
-            <h2 className="text-xl font-bold text-white">
-              {t('محفوظ فارم ریکارڈ', 'Saved Farm History')}
-            </h2>
-          </div>
-        </div>
-        <div className="p-5 sm:p-6 space-y-4">
-          <div className="space-y-1">
-            {showUr && (
-              <p className="text-base text-[#4A594E] leading-relaxed">
-                اپنی فصلوں کی تشخیص، علامات اور مشورے محفوظ رکھنے کے لیے گوگل اکاؤنٹ سے لاگ ان کریں۔
-              </p>
-            )}
-            {showEn && (
-              <p dir={isRtl ? 'ltr' : undefined} className="text-xs sm:text-sm text-[#6E7D72] text-start">
-                Sign in with Google to save your crop diagnoses, field symptoms, and advice history.
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onSignIn}
-            className="w-full min-h-[56px] px-5 py-3.5 rounded-2xl bg-[#157A3D] text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 hover:bg-[#106130] transition-colors"
-          >
-            <LogIn className="w-5 h-5 shrink-0" />
-            <span>{t('گوگل سے لاگ ان کریں', 'Sign in with Google')}</span>
-          </button>
-        </div>
-      </section>
-    );
-  }
+        <LogIn className="w-4 h-4" />
+        <span>{t('گوگل سے لاگ ان', 'Sign in with Google')}</span>
+      </button>
+    </div>
+  ) : null;
 
   return (
     <section
@@ -220,6 +192,7 @@ export function HistoryList({
           </p>
         </div>
       </div>
+      {signInBanner}
 
       {items.length > 0 && (
         <div className="space-y-3">
@@ -303,6 +276,7 @@ export function HistoryList({
             const cropPair = CROP_PAIRS[item.crop];
             const typePair = TYPE_PAIRS[item.type];
 
+            const traceOpen = traceOpenId === item.id;
             return (
               <article key={item.id} className="py-4 first:pt-1 last:pb-1">
                 <button
@@ -310,43 +284,29 @@ export function HistoryList({
                   onClick={() => setExpandedId(isExpanded ? null : item.id)}
                   className="w-full min-h-[56px] text-start flex items-start justify-between gap-3 py-1"
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#4A594E]">
-                      <span className="font-bold text-[#157A3D]">
-                        {cropPair ? t(cropPair[0], cropPair[1]) : item.crop}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{t(typePair[0], typePair[1])}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        {pct}% {t('اعتماد', 'conf.', ' / ')}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span dir="ltr" className="tabular-nums">
-                        {formatDateLocale(item.createdAtMs)}
-                      </span>
-                    </div>
-                    <h3 dir="auto" className="text-base font-bold text-[#142017] line-clamp-2">
-                      {item.question}
-                    </h3>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-[#6E7D72]">
-                      {item.hasAudio && (
-                        <span className="inline-flex items-center gap-1">
-                          <Mic className="w-3.5 h-3.5" />
-                          <span>{t('آواز', 'Voice', ' / ')}</span>
+                  <div className="flex gap-3 min-w-0 flex-1">
+                    {item.photoThumbnail ? (
+                      <img src={item.photoThumbnail} alt="" className="w-14 h-14 rounded-xl object-cover border border-[#DCE3D7] shrink-0" />
+                    ) : null}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#4A594E]">
+                        <span className="font-bold text-[#157A3D]">
+                          {cropPair ? t(cropPair[0], cropPair[1]) : item.crop}
                         </span>
-                      )}
-                      {item.hasPhoto && (
-                        <span className="inline-flex items-center gap-1">
-                          <Camera className="w-3.5 h-3.5" />
-                          <span>{t('تصویر', 'Photo', ' / ')}</span>
-                        </span>
-                      )}
-                      {item.needs_expert && (
-                        <span className="text-[#B45309] font-bold">
-                          {t('ماہر کا مشورہ ضروری', 'Officer Review')}
-                        </span>
-                      )}
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums font-semibold text-[#142017]">{pct}% {t('اعتماد', 'confidence')}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{t(typePair[0], typePair[1])}</span>
+                        <span aria-hidden="true">·</span>
+                        <span dir="ltr" className="tabular-nums">{formatDateLocale(item.createdAtMs)}</span>
+                      </div>
+                      <h3 dir="auto" className="text-base font-bold text-[#142017] line-clamp-2">{item.question}</h3>
+                      <p dir="auto" className="text-xs text-[#6E7D72] line-clamp-1">{item.problem}</p>
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#6E7D72]">
+                        {item.hasAudio && <span className="inline-flex items-center gap-1"><Mic className="w-3.5 h-3.5" />{t('آواز', 'Voice')}</span>}
+                        {item.hasPhoto && <span className="inline-flex items-center gap-1"><Camera className="w-3.5 h-3.5" />{t('تصویر', 'Photo')}</span>}
+                        {item.needs_expert && <span className="text-[#B45309] font-bold">{t('ماہر ضروری', 'Officer Review')}</span>}
+                      </div>
                     </div>
                   </div>
                   <div className="min-w-[48px] min-h-[48px] flex items-center justify-center text-[#4A594E] shrink-0">
@@ -429,10 +389,33 @@ export function HistoryList({
                         </ul>
                       </div>
                     )}
-                    {item.agentsCalled.length > 0 && (
-                      <p dir="auto" className="text-xs text-[#6E7D72]">
-                        {t('ایجنٹس', 'Agents', ' / ')}: {item.agentsCalled.join(' · ')}
-                      </p>
+                    {(item.agentTrace.length > 0 || item.agentsCalled.length > 0) && (
+                      <div className="rounded-xl border border-[#E5EBE1] bg-[#FAFBF9]">
+                        <button
+                          type="button"
+                          onClick={() => setTraceOpenId(traceOpen ? null : item.id)}
+                          className="w-full min-h-[44px] px-3.5 py-2 text-sm font-bold text-[#142017] flex items-center justify-between"
+                        >
+                          <span>{t('ایجنٹ ٹریس', 'Agent Trace')}</span>
+                          {traceOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        </button>
+                        {traceOpen && (
+                          <div className="px-3.5 pb-3 space-y-2 text-xs text-[#4A594E]">
+                            {item.agentsCalled.length > 0 && <p dir="auto">{t('ایجنٹس', 'Agents')}: {item.agentsCalled.join(' · ')}</p>}
+                            {item.agentTrace.map((step, idx) => (
+                              <div key={`${item.id}-trace-${idx}`} className="rounded-lg bg-white border border-[#E5EBE1] p-2.5">
+                                <div className="flex flex-wrap gap-2 font-semibold text-[#142017]">
+                                  <span>{step.agent}</span>
+                                  <span className="text-[#6E7D72]">{step.model_used}</span>
+                                  <span className="tabular-nums">{step.duration_ms}ms</span>
+                                  {step.fallback_used && <span className="text-[#B45309]">{t('فالبیک', 'fallback')}</span>}
+                                </div>
+                                {step.output_summary && <p dir="auto" className="mt-1">{step.output_summary}</p>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     )}
 
                     <div className="pt-2 flex items-center justify-end gap-2">

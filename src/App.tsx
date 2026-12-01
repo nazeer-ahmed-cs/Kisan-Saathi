@@ -24,7 +24,9 @@ import { VoiceRecorderCard, type RecordedAudio } from './components/VoiceRecorde
 import { useLanguage, type LanguageMode } from './lib/i18n';
 import {
   auth,
+  createPhotoThumbnail,
   deleteConsultationFromFirestore,
+  ensureAnonymousAuth,
   saveConsultationToFirestore,
   signInWithGoogle,
   signOutFarmer,
@@ -69,16 +71,30 @@ export default function App() {
 
   const pendingSaveRef = useRef<{
     diagnosis: DiagnosisResponse;
-    meta: ConsultationInputMeta;
+    meta: ConsultationInputMeta & { photoThumbnail?: string };
   } | null>(null);
   const resultSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (currentUser) => {
+    let active = true;
+    const unsub = onAuthStateChanged(auth, async (currentUser) => {
+      if (!active) return;
+      if (!currentUser) {
+        try {
+          await ensureAnonymousAuth();
+          return;
+        } catch (err) {
+          console.error('Anonymous auth failed:', err);
+        }
+      }
+      if (!active) return;
       setUser(currentUser);
       setAuthReady(true);
     });
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   useEffect(() => {
@@ -107,7 +123,7 @@ export default function App() {
   const persistConsultation = async (
     uid: string,
     result: DiagnosisResponse,
-    meta: ConsultationInputMeta
+    meta: ConsultationInputMeta & { photoThumbnail?: string }
   ) => {
     setIsSaving(true);
     setSaveError(null);
@@ -118,7 +134,9 @@ export default function App() {
     } catch (err) {
       console.error('Save consultation error:', err);
       setSaveError(
-        t('مشورہ محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'Could not save consultation. Please try again.')
+        err instanceof Error
+          ? err.message
+          : t('مشورہ محفوظ نہیں ہو سکا۔', 'Could not save this consultation.')
       );
     } finally {
       setIsSaving(false);
@@ -164,10 +182,14 @@ export default function App() {
     setIsSaved(false);
     setSaveError(null);
 
-    const meta: ConsultationInputMeta = {
+    const photoThumbnail = cropImage?.previewUrl
+      ? await createPhotoThumbnail(cropImage.previewUrl).catch(() => undefined)
+      : undefined;
+    const meta: ConsultationInputMeta & { photoThumbnail?: string } = {
       hasAudio: Boolean(recordedAudio),
       hasPhoto: Boolean(cropImage),
       audioDurationSec: recordedAudio?.durationSec ?? 0,
+      photoThumbnail,
     };
 
     const requestBody = JSON.stringify({
@@ -285,10 +307,12 @@ export default function App() {
         resultSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 100);
 
-      if (user) {
-        await persistConsultation(user.uid, resolvedData, meta);
+      const activeUser = user ?? (await ensureAnonymousAuth().catch(() => null));
+      if (activeUser) {
+        await persistConsultation(activeUser.uid, resolvedData, meta);
       } else {
         pendingSaveRef.current = { diagnosis: resolvedData, meta };
+        setSaveError(t('محفوظ کرنے کے لیے لاگ ان درکار ہے۔', 'Sign in is required to save history.'));
       }
     } catch (err) {
       setDiagnoseError(
@@ -620,7 +644,7 @@ export default function App() {
                   <div ref={resultSectionRef} className="space-y-4 pt-1">
                     <DiagnosisResultCard
                       diagnosis={diagnosis}
-                      isSignedIn={Boolean(user)}
+                      isSignedIn={Boolean(user && !user.isAnonymous)}
                       isSaving={isSaving}
                       isSaved={isSaved}
                       saveError={saveError}
@@ -673,7 +697,7 @@ export default function App() {
               <HistoryList
                 items={historyItems}
                 loading={historyLoading}
-                isSignedIn={Boolean(user)}
+                isSignedIn={Boolean(user && !user.isAnonymous)}
                 onSignIn={handleSignIn}
                 onDelete={handleDeleteHistory}
               />

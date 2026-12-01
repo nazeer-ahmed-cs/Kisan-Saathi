@@ -20,7 +20,7 @@ service cloud.firestore {
     }
 
     function isSignedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return request.auth != null;
     }
 
     function isValidConsultation(data) {
@@ -45,6 +45,7 @@ service cloud.firestore {
           'userId',
           'question',
           'finalReplyUrdu',
+          'finalReplyEnglish',
           'crop',
           'problem',
           'type',
@@ -53,6 +54,9 @@ service cloud.firestore {
           'recommended_actions',
           'needs_expert',
           'agentsCalled',
+          'agentTraceJson',
+          'diagnosisJson',
+          'photoThumbnail',
           'hasPhoto',
           'hasAudio',
           'audioDurationSec',
@@ -69,6 +73,7 @@ service cloud.firestore {
         && data.finalReplyUrdu is string
         && data.finalReplyUrdu.size() >= 1
         && data.finalReplyUrdu.size() <= 4000
+        && (!('finalReplyEnglish' in data) || (data.finalReplyEnglish is string && data.finalReplyEnglish.size() <= 4000))
         && data.crop is string
         && data.crop.size() >= 1
         && data.crop.size() <= 100
@@ -95,6 +100,9 @@ service cloud.firestore {
         && data.agentsCalled[0] is string
         && data.agentsCalled[0].size() >= 1
         && data.agentsCalled[0].size() <= 60
+        && (!('agentTraceJson' in data) || (data.agentTraceJson is string && data.agentTraceJson.size() <= 12000))
+        && (!('diagnosisJson' in data) || (data.diagnosisJson is string && data.diagnosisJson.size() <= 20000))
+        && (!('photoThumbnail' in data) || (data.photoThumbnail is string && data.photoThumbnail.size() <= 140000))
         && data.hasPhoto is bool
         && data.hasAudio is bool
         && data.audioDurationSec is int
