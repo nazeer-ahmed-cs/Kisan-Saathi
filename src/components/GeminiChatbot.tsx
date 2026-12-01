@@ -41,6 +41,7 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
   const [fastMode, setFastMode] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [useDiagnosisContext, setUseDiagnosisContext] = useState(true);
@@ -56,6 +57,7 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
     if (!trimmed || isStreaming) return;
 
     setChatError(null);
+    setStreamingStatus(null);
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -78,24 +80,43 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
         ? `Crop: ${activeDiagnosis.crop}\nType: ${activeDiagnosis.type}\nQuestion: ${activeDiagnosis.question}\nProblem: ${activeDiagnosis.problem}\nSymptoms: ${activeDiagnosis.symptoms_seen.join('; ')}\nRecommended Actions: ${activeDiagnosis.recommended_actions.join('; ')}`
         : '';
 
-    try {
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: trimmed,
-          history: historySnapshot,
-          diagnosisContext,
-          fastMode,
-        }),
-      });
+    const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-      if (!response.ok) {
+    try {
+      const delays = [1000, 2000];
+      let response: Response | null = null;
+      let errMsgFromHttp = '';
+
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: trimmed,
+            history: historySnapshot,
+            diagnosisContext,
+            fastMode,
+            preferredLanguage: lang,
+          }),
+        });
+
+        if (response.ok) break;
+
         const errData = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || t('زرعی مشیر سے رابطہ نہیں ہو سکا۔', 'Failed to reach advisor.'));
+        errMsgFromHttp =
+          errData.error || t('زرعی مشیر سے رابطہ نہیں ہو سکا۔', 'Failed to reach advisor.');
+
+        if ((response.status === 429 || response.status === 503) && attempt < delays.length) {
+          setStreamingStatus(
+            t('سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...', 'The server is busy, retrying...')
+          );
+          await sleepMs(delays[attempt]);
+          continue;
+        }
+        throw new Error(errMsgFromHttp);
       }
 
-      const reader = response.body?.getReader();
+      const reader = response?.body?.getReader();
       if (!reader) {
         throw new Error(t('جواب موصول کرنے میں مسئلہ آیا۔', 'Could not read stream.'));
       }
@@ -120,13 +141,24 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
           try {
             const payload = JSON.parse(jsonText) as {
               text?: string;
+              status?: string;
+              statusUrdu?: string;
               done?: boolean;
               error?: string;
             };
             if (payload.error) {
               throw new Error(payload.error);
             }
+            if (payload.status) {
+              setStreamingStatus(
+                t(
+                  payload.statusUrdu || 'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...',
+                  payload.status
+                )
+              );
+            }
             if (payload.text) {
+              setStreamingStatus(null);
               setMessages((prev) =>
                 prev.map((m) =>
                   m.id === modelMsgId ? { ...m, text: m.text + payload.text } : m
@@ -148,6 +180,7 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
       setChatError(msg);
       setMessages((prev) => prev.filter((m) => !(m.id === modelMsgId && !m.text)));
     } finally {
+      setStreamingStatus(null);
       setIsStreaming(false);
     }
   };
@@ -321,7 +354,7 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
                   {msg.text || (
                     <span className="inline-flex items-center gap-2 text-[#4A594E]">
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{t('جواب لکھا جا رہا ہے...', 'Thinking...')}</span>
+                      <span>{streamingStatus || t('جواب لکھا جا رہا ہے...', 'Thinking...')}</span>
                     </span>
                   )}
                 </div>

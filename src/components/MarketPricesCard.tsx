@@ -21,6 +21,7 @@ interface MarketPricesData {
   marketLocation: string;
   items: CropPriceItem[];
   summary: string;
+  summaryUrdu?: string;
 }
 
 const CROP_NAME_PAIRS: Record<string, [string, string]> = {
@@ -35,14 +36,14 @@ function getTrendBadge(item: CropPriceItem, lang: LanguageMode) {
     return {
       icon: ArrowUpRight,
       color: 'text-[#0F5C2E]',
-      text: `+${item.changePkr} (${item.changePercent}%) ${pickLang(lang, 'اضافہ', 'Up', ' / ')}`,
+      text: `+Rs ${item.changePkr.toLocaleString('en-US')} (${item.changePercent}%) ${pickLang(lang, 'اضافہ', 'Up', ' / ')}`,
     };
   }
   if (item.trend === 'down') {
     return {
       icon: ArrowDownRight,
       color: 'text-[#B91C1C]',
-      text: `${item.changePkr} (${item.changePercent}%) ${pickLang(lang, 'کمی', 'Down', ' / ')}`,
+      text: `-Rs ${Math.abs(item.changePkr).toLocaleString('en-US')} (${item.changePercent}%) ${pickLang(lang, 'کمی', 'Down', ' / ')}`,
     };
   }
   return {
@@ -53,7 +54,7 @@ function getTrendBadge(item: CropPriceItem, lang: LanguageMode) {
 }
 
 export function MarketPricesCard() {
-  const { lang, isRtl, t } = useLanguage();
+  const { lang, isRtl, showUr, showEn, t } = useLanguage();
   const [data, setData] = useState<MarketPricesData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -96,10 +97,10 @@ export function MarketPricesCard() {
           <p className="text-xs sm:text-sm text-[#4A594E] mt-0.5">
             {data
               ? t(
-                  `سکھر اور پنجاب منڈی · فی ۴۰ کلوگرام`,
-                  `${data.marketLocation} · ${data.unit}`
+                  `سکھر اور پنجاب منڈی · فی ${data.unit}`,
+                  `${data.marketLocation} · per ${data.unit}`
                 )
-              : t('تازہ ترین ریٹ فی ۴۰ کلوگرام', 'Latest rates per 40 kg')}
+              : t('تازہ ترین ریٹ فی 40 kg', 'Latest rates per 40 kg')}
           </p>
         </div>
 
@@ -144,13 +145,13 @@ export function MarketPricesCard() {
                       {cropPair ? t(cropPair[0], cropPair[1]) : item.crop}
                     </h3>
                     <span dir="ltr" className="text-xs text-[#6E7D72] tabular-nums block">
-                      {item.date} · {item.unit}
+                      {item.date}
                     </span>
                   </div>
 
                   <div className="text-end shrink-0">
-                    <span className="block text-sm sm:text-base font-bold text-[#142017] tabular-nums">
-                      {item.latestPricePkr.toLocaleString('en-US')} {t('روپے', 'PKR', ' / ')}
+                    <span dir="ltr" className="block text-sm sm:text-base font-bold text-[#142017] tabular-nums">
+                      Rs {item.latestPricePkr.toLocaleString('en-US')} / {item.unit}
                     </span>
                     <span
                       className={`inline-flex items-center justify-end gap-0.5 text-xs font-bold tabular-nums ${trend.color}`}
@@ -164,10 +165,19 @@ export function MarketPricesCard() {
             })}
           </div>
 
-          {data.summary && (
-            <p dir="auto" className="text-sm text-[#4A594E] leading-relaxed border-t border-[#E8EDE4] pt-3">
-              {data.summary}
-            </p>
+          {(data.summary || data.summaryUrdu) && (
+            <div className="space-y-1.5 border-t border-[#E8EDE4] pt-3 text-sm text-[#4A594E] leading-relaxed">
+              {showUr && data.summaryUrdu && (
+                <p dir="rtl" lang="ur" className="font-urdu text-right text-[#142017]">
+                  {data.summaryUrdu}
+                </p>
+              )}
+              {showEn && data.summary && (
+                <p dir="ltr" className="text-start">
+                  {data.summary}
+                </p>
+              )}
+            </div>
           )}
         </>
       ) : null}

@@ -31,12 +31,17 @@ export interface DiagnosisResponse {
   whatToDoUrdu: string;
   whenToDoUrdu: string;
   finalReplyUrdu: string;
+  whatIsWrongEnglish?: string;
+  whatToDoEnglish?: string;
+  whenToDoEnglish?: string;
+  finalReplyEnglish?: string;
   checkerRewritten: boolean;
   checkerIssues: string[];
   agentsCalled: string[];
   agentTrace: AgentTraceStep[];
   totalDurationMs: number;
   cropDoctorResult: CropDoctorDiagnosis | null;
+  cached?: boolean;
 }
 
 export interface ConsultationInputMeta {

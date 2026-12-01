@@ -1,5 +1,5 @@
 import { Type } from '@google/genai';
-import { createGeminiClient, generateContentWithRetry } from './geminiClient.ts';
+import { createGeminiClient, generateContentWithRetry, type RetryOptions } from './geminiClient.ts';
 
 export interface RouterDecision {
   callCropDoctor: boolean;
@@ -29,30 +29,35 @@ export async function runRouterAgent(params: {
   apiKey: string;
   transcribedQuestion: string;
   hasPhoto: boolean;
+  retryOptions?: RetryOptions;
 }): Promise<RouterDecision> {
   const ai = createGeminiClient(params.apiKey);
 
-  const response = await generateContentWithRetry(ai, {
-    model: 'gemini-3.1-flash-lite',
-    contents: `Farmer question: "${params.transcribedQuestion}"\nCrop photo attached: ${params.hasPhoto ? 'yes' : 'no'}`,
-    config: {
-      systemInstruction: ROUTER_SYSTEM_INSTRUCTION,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          callCropDoctor: { type: Type.BOOLEAN },
-          callFieldConditions: { type: Type.BOOLEAN },
-          callMarketAgent: { type: Type.BOOLEAN },
-          reason: {
-            type: Type.STRING,
-            description: 'Short 1-sentence reason explaining which agents were chosen.',
+  const response = await generateContentWithRetry(
+    ai,
+    {
+      model: 'gemini-3.1-flash-lite',
+      contents: `Farmer question: "${params.transcribedQuestion}"\nCrop photo attached: ${params.hasPhoto ? 'yes' : 'no'}`,
+      config: {
+        systemInstruction: ROUTER_SYSTEM_INSTRUCTION,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            callCropDoctor: { type: Type.BOOLEAN },
+            callFieldConditions: { type: Type.BOOLEAN },
+            callMarketAgent: { type: Type.BOOLEAN },
+            reason: {
+              type: Type.STRING,
+              description: 'Short 1-sentence reason explaining which agents were chosen.',
+            },
           },
+          required: ['callCropDoctor', 'callFieldConditions', 'callMarketAgent', 'reason'],
         },
-        required: ['callCropDoctor', 'callFieldConditions', 'callMarketAgent', 'reason'],
       },
     },
-  });
+    params.retryOptions
+  );
 
   const raw = (response.text ?? '').trim();
   try {

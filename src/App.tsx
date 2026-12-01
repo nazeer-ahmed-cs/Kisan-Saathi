@@ -51,6 +51,7 @@ export default function App() {
   const [cropImage, setCropImage] = useState<UploadedCropImage | null>(null);
 
   const [isDiagnosing, setIsDiagnosing] = useState(false);
+  const [diagnoseStatus, setDiagnoseStatus] = useState<{ en: string; ur: string } | null>(null);
   const [diagnoseError, setDiagnoseError] = useState<string | null>(null);
   const [diagnosis, setDiagnosis] = useState<DiagnosisResponse | null>(null);
 
@@ -157,6 +158,7 @@ export default function App() {
     if (!canSubmit) return;
 
     setIsDiagnosing(true);
+    setDiagnoseStatus(null);
     setDiagnoseError(null);
     setDiagnosis(null);
     setIsSaved(false);
@@ -168,37 +170,125 @@ export default function App() {
       audioDurationSec: recordedAudio?.durationSec ?? 0,
     };
 
-    try {
-      const response = await fetch('/api/diagnose', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          audioBase64: recordedAudio?.base64 ?? '',
-          audioMimeType: recordedAudio?.mimeType ?? '',
-          imageBase64: cropImage?.base64 ?? '',
-          imageMimeType: cropImage?.mimeType ?? '',
-          textQuestion: textQuestion.trim(),
-          lat: farmLocation?.lat,
-          lon: farmLocation?.lon,
-          locationLabel: farmLocation?.label,
-        }),
-      });
+    const requestBody = JSON.stringify({
+      audioBase64: recordedAudio?.base64 ?? '',
+      audioMimeType: recordedAudio?.mimeType ?? '',
+      imageBase64: cropImage?.base64 ?? '',
+      imageMimeType: cropImage?.mimeType ?? '',
+      textQuestion: textQuestion.trim(),
+      lat: farmLocation?.lat,
+      lon: farmLocation?.lon,
+      locationLabel: farmLocation?.label,
+    });
 
-      const data = (await response.json()) as DiagnosisResponse & { error?: string };
-      if (!response.ok) {
-        throw new Error(data.error || t('فصل کی تشخیص مکمل نہیں ہو سکی۔', 'Could not diagnose crop.'));
+    const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    try {
+      const delays = [1000, 2000];
+      let resolvedData: DiagnosisResponse | null = null;
+
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        const response = await fetch('/api/diagnose', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream, application/json',
+            'X-Progress-Stream': '1',
+          },
+          body: requestBody,
+        });
+
+        const contentType = response.headers.get('content-type') || '';
+
+        if (!response.ok) {
+          const errJson = (await response.json().catch(() => ({}))) as { error?: string };
+          const msg = errJson.error || t('فصل کی تشخیص مکمل نہیں ہو سکی۔', 'Could not diagnose crop.');
+          if ((response.status === 429 || response.status === 503) && attempt < delays.length) {
+            setDiagnoseStatus({
+              en: 'The server is busy, retrying...',
+              ur: 'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...',
+            });
+            await sleepMs(delays[attempt]);
+            continue;
+          }
+          throw new Error(msg);
+        }
+
+        if (contentType.includes('text/event-stream') && response.body) {
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let sseRetryableStatus: number | null = null;
+          let sseErrorMsg = '';
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() ?? '';
+
+            for (const line of lines) {
+              const clean = line.trim();
+              if (!clean.startsWith('data:')) continue;
+              const jsonText = clean.slice(5).trim();
+              if (!jsonText) continue;
+
+              const evt = JSON.parse(jsonText) as {
+                type?: string;
+                message?: string;
+                messageUrdu?: string;
+                data?: DiagnosisResponse;
+                error?: string;
+                status?: number;
+              };
+
+              if (evt.type === 'status') {
+                setDiagnoseStatus({
+                  en: evt.message || 'The server is busy, retrying...',
+                  ur: evt.messageUrdu || 'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...',
+                });
+              } else if (evt.type === 'result' && evt.data) {
+                resolvedData = evt.data;
+              } else if (evt.type === 'error') {
+                sseRetryableStatus = evt.status ?? 500;
+                sseErrorMsg =
+                  evt.error || t('فصل کی تشخیص مکمل نہیں ہو سکی۔', 'Could not diagnose crop.');
+              }
+            }
+          }
+
+          if (resolvedData) break;
+          if ((sseRetryableStatus === 429 || sseRetryableStatus === 503) && attempt < delays.length) {
+            setDiagnoseStatus({
+              en: 'The server is busy, retrying...',
+              ur: 'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...',
+            });
+            await sleepMs(delays[attempt]);
+            continue;
+          }
+          throw new Error(sseErrorMsg || t('فصل کی تشخیص مکمل نہیں ہو سکی۔', 'Could not diagnose crop.'));
+        } else {
+          const data = (await response.json()) as DiagnosisResponse & { error?: string };
+          resolvedData = data;
+          break;
+        }
       }
 
-      setDiagnosis(data);
+      if (!resolvedData) {
+        throw new Error(t('فصل کی تشخیص مکمل نہیں ہو سکی۔', 'Could not diagnose crop.'));
+      }
+
+      setDiagnosis(resolvedData);
 
       window.setTimeout(() => {
         resultSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 100);
 
       if (user) {
-        await persistConsultation(user.uid, data, meta);
+        await persistConsultation(user.uid, resolvedData, meta);
       } else {
-        pendingSaveRef.current = { diagnosis: data, meta };
+        pendingSaveRef.current = { diagnosis: resolvedData, meta };
       }
     } catch (err) {
       setDiagnoseError(
@@ -207,6 +297,7 @@ export default function App() {
           : t('نیٹ ورک یا سرور میں خرابی آئی ہے۔', 'Network or server error. Please try again.')
       );
     } finally {
+      setDiagnoseStatus(null);
       setIsDiagnosing(false);
     }
   };
@@ -219,6 +310,7 @@ export default function App() {
     setTextQuestion('');
     setCropImage(null);
     setDiagnosis(null);
+    setDiagnoseStatus(null);
     setDiagnoseError(null);
     setIsSaved(false);
     setSaveError(null);
@@ -234,7 +326,7 @@ export default function App() {
     activeView === 'history' ? 'diagnose' : activeView;
 
   const languageOptions: { value: LanguageMode; label: string }[] = [
-    { value: 'both', label: 'اردو + EN' },
+    { value: 'both', label: 'Both · دونوں' },
     { value: 'ur', label: 'اردو' },
     { value: 'en', label: 'English' },
   ];
@@ -475,7 +567,8 @@ export default function App() {
                         <span className="text-center">
                           {showUr && (
                             <span className="block text-base sm:text-lg font-bold">
-                              آپ کے سوال اور تصویر کا جائزہ لیا جا رہا ہے...
+                              {diagnoseStatus?.ur ||
+                                'آپ کے سوال اور تصویر کا جائزہ لیا جا رہا ہے...'}
                             </span>
                           )}
                           {showEn && (
@@ -486,7 +579,7 @@ export default function App() {
                                   : 'text-base sm:text-lg font-bold'
                               }`}
                             >
-                              Analyzing your question and crop photo...
+                              {diagnoseStatus?.en || 'Analyzing your question and crop photo...'}
                             </span>
                           )}
                         </span>

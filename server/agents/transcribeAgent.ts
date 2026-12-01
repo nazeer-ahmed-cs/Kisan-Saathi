@@ -1,4 +1,3 @@
-import { ThinkingLevel } from '@google/genai';
 import {
   ALLOWED_AUDIO_MIMES,
   MAX_MEDIA_BYTES,
@@ -7,6 +6,7 @@ import {
   generateContentWithRetry,
   normalizeMime,
   stripBase64Prefix,
+  type RetryOptions,
 } from './geminiClient.ts';
 import { AgentValidationError } from './cropDoctor.ts';
 
@@ -16,6 +16,7 @@ export async function runTranscribeAgent(params: {
   audioMimeType?: unknown;
   textQuestion?: unknown;
   hasPhoto: boolean;
+  retryOptions?: RetryOptions;
 }): Promise<{ transcribedQuestion: string; usedAudio: boolean }> {
   const cleanAudio = stripBase64Prefix(params.audioBase64);
   const audioMime = normalizeMime(params.audioMimeType);
@@ -46,23 +47,22 @@ export async function runTranscribeAgent(params: {
 
   const ai = createGeminiClient(params.apiKey);
   const promptText = textQuestion
-    ? `Listen to the farmer's voice note (which may be in Urdu, Punjabi, Sindhi, or English) and combine it with their written note ("${textQuestion}"). Output a single clear transcription/summary of what the farmer is asking in plain English.`
-    : `Listen carefully to the farmer's voice note (which may be in Urdu, Punjabi, Sindhi, or English). Transcribe and translate the core question accurately into clear, concise English.`;
+    ? `Transcribe and clarify this Pakistani farmer voice note (which may be in Urdu, Punjabi, Sindhi, or English) and combine it with their written note ("${textQuestion}"). Output only one clear summary of what the farmer is asking in plain English without adding extra advice.`
+    : 'Transcribe and translate this Pakistani farmer voice note (which may be in Urdu, Punjabi, Sindhi, or English) accurately into a concise, clear question in plain English without adding extra advice.';
 
-  const response = await generateContentWithRetry(ai, {
-    model: 'gemini-4-hydrogen',
-    contents: {
-      parts: [
-        { inlineData: { mimeType: audioMime, data: cleanAudio } },
-        { text: promptText },
-      ],
+  const response = await generateContentWithRetry(
+    ai,
+    {
+      model: 'gemini-3.5-transcribe',
+      contents: {
+        parts: [
+          { inlineData: { mimeType: audioMime, data: cleanAudio } },
+          { text: promptText },
+        ],
+      },
     },
-    config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      systemInstruction:
-        'You transcribe and clarify Pakistani farmer voice notes accurately without adding extra advice. Return only the clear question text.',
-    },
-  });
+    params.retryOptions
+  );
 
   const transcribed = (response.text ?? '').trim().slice(0, 1950);
   return {

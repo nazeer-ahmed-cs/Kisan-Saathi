@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createGeminiClient } from './geminiClient.ts';
+import { TEN_MINUTES_MS, TtlCache } from './geminiClient.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,6 +26,8 @@ export interface MarketAgentResult {
   marketLocation: string;
   items: CropPriceItem[];
   summary: string;
+  summaryUrdu: string;
+  cached?: boolean;
 }
 
 interface RawPricesFile {
@@ -38,28 +40,90 @@ interface RawPricesFile {
   }>;
 }
 
-function buildFallbackMarketSummary(items: CropPriceItem[]): string {
-  const rising = items.filter((i) => i.trend === 'up').map((i) => i.crop);
-  const falling = items.filter((i) => i.trend === 'down').map((i) => i.crop);
-  const parts: string[] = [];
-  if (rising.length > 0) {
-    parts.push(`${rising.join(' and ')} prices moved higher on the latest mandi report.`);
-  }
-  if (falling.length > 0) {
-    parts.push(`${falling.join(' and ')} softened slightly compared to the prior rate.`);
-  }
-  if (parts.length === 0) {
-    parts.push('All tracked crop prices remain steady per 40 kg.');
-  }
-  return parts.join(' ');
+const CROP_URDU_NAMES: Record<string, string> = {
+  Wheat: 'گندم',
+  Cotton: 'کپاس',
+  Rice: 'دھان',
+  Mango: 'آم',
+};
+
+const marketCache = new TtlCache<MarketAgentResult>(TEN_MINUTES_MS, 10);
+
+function formatRs(price: number, unit: string): string {
+  return `Rs ${price.toLocaleString('en-US')} / ${unit}`;
 }
 
-export async function runMarketAgent(apiKey?: string): Promise<MarketAgentResult> {
+function buildTemplateMarketSummaries(
+  items: CropPriceItem[],
+  unit: string
+): { summary: string; summaryUrdu: string } {
+  const rising = items.filter((i) => i.trend === 'up');
+  const falling = items.filter((i) => i.trend === 'down');
+  const stable = items.filter((i) => i.trend === 'stable');
+
+  const enParts: string[] = [];
+  const urParts: string[] = [];
+
+  if (rising.length > 0) {
+    enParts.push(
+      `${rising.map((i) => `${i.crop} (${formatRs(i.latestPricePkr, unit)})`).join(' and ')} moved higher on the latest mandi update.`
+    );
+    urParts.push(
+      `تازہ منڈی رپورٹ میں ${rising
+        .map((i) => `${CROP_URDU_NAMES[i.crop] ?? i.crop} (${formatRs(i.latestPricePkr, unit)})`)
+        .join(' اور ')} کی قیمت میں اضافہ ہوا۔`
+    );
+  }
+  if (falling.length > 0) {
+    enParts.push(
+      `${falling.map((i) => `${i.crop} (${formatRs(i.latestPricePkr, unit)})`).join(' and ')} eased slightly.`
+    );
+    urParts.push(
+      `${falling
+        .map((i) => `${CROP_URDU_NAMES[i.crop] ?? i.crop} (${formatRs(i.latestPricePkr, unit)})`)
+        .join(' اور ')} کی قیمت میں معمولی کمی آئی۔`
+    );
+  }
+  if (stable.length > 0) {
+    enParts.push(
+      `${stable.map((i) => `${i.crop} (${formatRs(i.latestPricePkr, unit)})`).join(' and ')} held steady.`
+    );
+    urParts.push(
+      `${stable
+        .map((i) => `${CROP_URDU_NAMES[i.crop] ?? i.crop} (${formatRs(i.latestPricePkr, unit)})`)
+        .join(' اور ')} کی قیمت مستحکم رہی۔`
+    );
+  }
+
+  if (enParts.length === 0) {
+    return {
+      summary: `Mandi rates are tracked per ${unit}.`,
+      summaryUrdu: `منڈی کے تازہ ریٹ فی ${unit} کے مطابق دکھائے جا رہے ہیں۔`,
+    };
+  }
+
+  return {
+    summary: enParts.join(' '),
+    summaryUrdu: urParts.join(' '),
+  };
+}
+
+export async function runMarketAgent(): Promise<MarketAgentResult> {
+  const stat = await fs.stat(PRICES_FILE_PATH);
+  const cacheKey = `prices:${stat.mtimeMs}`;
+  const cachedHit = marketCache.get(cacheKey);
+  if (cachedHit) {
+    return {
+      ...cachedHit,
+      cached: true,
+    };
+  }
+
   const rawJson = await fs.readFile(PRICES_FILE_PATH, 'utf-8');
   const parsed = JSON.parse(rawJson) as RawPricesFile;
 
   const unit = parsed.unit || '40 kg';
-  const currency = parsed.currency || 'PKR';
+  const currency = 'Rs';
   const marketLocation = parsed.marketLocation || 'Local Mandi';
 
   const items: CropPriceItem[] = (parsed.crops ?? []).map((entry) => {
@@ -87,40 +151,17 @@ export async function runMarketAgent(apiKey?: string): Promise<MarketAgentResult
     };
   });
 
-  let summary = buildFallbackMarketSummary(items);
+  const { summary, summaryUrdu } = buildTemplateMarketSummaries(items, unit);
 
-  if (apiKey && items.length > 0) {
-    try {
-      const ai = createGeminiClient(apiKey);
-      const table = items
-        .map(
-          (i) =>
-            `${i.crop}: ${currency} ${i.latestPricePkr}/${i.unit} (${i.trend}, ${i.changePkr >= 0 ? '+' : ''}${i.changePkr}, as of ${i.date})`
-        )
-        .join('\n');
-
-      const aiResp = await ai.models.generateContent({
-        model: 'gemini-3.1-flash-lite',
-        contents: `Mandi prices (${marketLocation}):\n${table}\n\nWrite a 1-2 sentence plain-English market takeaway for a farmer.`,
-        config: {
-          systemInstruction:
-            'You are the marketAgent for Kisan Saathi. Summarize the provided crop price trends in 1-2 concise plain-English sentences without inventing numbers.',
-        },
-      });
-      const text = (aiResp.text ?? '').trim();
-      if (text) {
-        summary = text.slice(0, 350);
-      }
-    } catch {
-      // Deterministic summary fallback
-    }
-  }
-
-  return {
+  const result: MarketAgentResult = {
     unit,
     currency,
     marketLocation,
     items,
     summary,
+    summaryUrdu,
   };
+
+  marketCache.set(cacheKey, result);
+  return result;
 }

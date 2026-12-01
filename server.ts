@@ -4,9 +4,14 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
-import { streamAdvisorChatAgent, type ChatTurnInput } from './server/agents/advisorChat.ts';
+import {
+  streamAdvisorChatAgent,
+  type ChatTurnInput,
+  type PreferredLanguage,
+} from './server/agents/advisorChat.ts';
 import { AgentValidationError } from './server/agents/cropDoctor.ts';
 import { runFieldConditionsAgent } from './server/agents/fieldConditions.ts';
+import { isRateLimitOrBusyError } from './server/agents/geminiClient.ts';
 import { connectLiveVoiceAgent } from './server/agents/liveVoice.ts';
 import { runMarketAgent } from './server/agents/marketAgent.ts';
 import { runKisanOrchestrator } from './server/agents/orchestrator.ts';
@@ -19,6 +24,33 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 
+function mapFriendlyGeminiError(error: unknown, fallback: string): { status: number; message: string } {
+  if (error instanceof AgentValidationError) {
+    return { status: error.statusCode, message: error.message };
+  }
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED')) {
+    return {
+      status: 502,
+      message: 'Gemini API key is invalid or inactive. Please check Settings > Secrets.',
+    };
+  }
+  if (isRateLimitOrBusyError(error)) {
+    const status = raw.includes('503') || raw.toUpperCase().includes('UNAVAILABLE') ? 503 : 429;
+    return {
+      status,
+      message: 'The server is temporarily busy. Please try again in a moment.',
+    };
+  }
+  if (raw.includes('NOT_FOUND')) {
+    return {
+      status: 502,
+      message: 'Configured Gemini model was unavailable. Please try again.',
+    };
+  }
+  return { status: 500, message: fallback };
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '16mb' }));
@@ -29,6 +61,16 @@ async function startServer() {
 
   // 1. Orchestrated Multi-Agent Endpoint (transcriber -> router -> specialists -> advisor -> checker)
   app.post('/api/diagnose', async (req, res) => {
+    const wantsStream =
+      req.headers.accept?.includes('text/event-stream') ||
+      req.headers['x-progress-stream'] === '1';
+
+    const sendSse = (payload: Record<string, unknown>) => {
+      if (!res.writableEnded) {
+        res.write(`data: ${JSON.stringify(payload)}\n\n`);
+      }
+    };
+
     try {
       const apiKey = process.env.GEMINI_API_KEY;
       if (!apiKey) {
@@ -48,6 +90,13 @@ async function startServer() {
         locationLabel?: unknown;
       };
 
+      if (wantsStream) {
+        res.setHeader('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Connection', 'keep-alive');
+        res.flushHeaders?.();
+      }
+
       const result = await runKisanOrchestrator({
         apiKey,
         audioBase64: body?.audioBase64,
@@ -58,38 +107,29 @@ async function startServer() {
         lat: body?.lat,
         lon: body?.lon,
         locationLabel: body?.locationLabel,
+        onStatus: wantsStream
+          ? (message, messageUrdu) => {
+              sendSse({ type: 'status', message, messageUrdu });
+            }
+          : undefined,
       });
 
+      if (wantsStream) {
+        sendSse({ type: 'result', data: result });
+        return res.end();
+      }
       return res.json(result);
     } catch (error) {
-      if (error instanceof AgentValidationError) {
-        return res.status(error.statusCode).json({ error: error.message });
-      }
       console.error('diagnose orchestrator error:', error);
-      const message = error instanceof Error ? error.message : 'Server error';
-      if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
-        return res.status(502).json({
-          error: 'Gemini API key is invalid or inactive. Please check Settings > Secrets.',
-        });
+      const mapped = mapFriendlyGeminiError(
+        error,
+        'An error occurred while analyzing your crop. Please try again.'
+      );
+      if (wantsStream && res.headersSent) {
+        sendSse({ type: 'error', status: mapped.status, error: mapped.message });
+        return res.end();
       }
-      if (message.includes('RESOURCE_EXHAUSTED')) {
-        return res.status(429).json({
-          error: 'Service quota is temporarily full. Please wait a moment and try again.',
-        });
-      }
-      if (message.includes('NOT_FOUND')) {
-        return res.status(502).json({
-          error: 'Configured Gemini model was unavailable. Please try again.',
-        });
-      }
-      if (message.includes('UNAVAILABLE') || message.includes('503')) {
-        return res.status(503).json({
-          error: 'The AI advisor is temporarily busy due to high demand. Please try again in a moment.',
-        });
-      }
-      return res.status(500).json({
-        error: 'An error occurred while analyzing your crop. Please try again.',
-      });
+      return res.status(mapped.status).json({ error: mapped.message });
     }
   });
 
@@ -108,6 +148,7 @@ async function startServer() {
         history?: unknown;
         diagnosisContext?: unknown;
         fastMode?: unknown;
+        preferredLanguage?: unknown;
       };
 
       const message = typeof body?.message === 'string' ? body.message.trim().slice(0, 2000) : '';
@@ -130,6 +171,10 @@ async function startServer() {
 
       const diagnosisContext =
         typeof body?.diagnosisContext === 'string' ? body.diagnosisContext : '';
+      const preferredLanguage: PreferredLanguage =
+        body?.preferredLanguage === 'en' || body?.preferredLanguage === 'ur'
+          ? body.preferredLanguage
+          : 'both';
 
       res.setHeader('Content-Type', 'text/event-stream');
       res.setHeader('Cache-Control', 'no-cache');
@@ -143,9 +188,13 @@ async function startServer() {
           history,
           diagnosisContext,
           fastMode: body?.fastMode === true,
+          preferredLanguage,
         },
         (text) => {
           res.write(`data: ${JSON.stringify({ text })}\n\n`);
+        },
+        (statusMessage, statusUrdu) => {
+          res.write(`data: ${JSON.stringify({ status: statusMessage, statusUrdu })}\n\n`);
         }
       );
 
@@ -153,26 +202,22 @@ async function startServer() {
       return res.end();
     } catch (error) {
       console.error('advisorChat agent error:', error);
-      const errMsg =
-        error instanceof Error &&
-        (error.message.includes('API_KEY_INVALID') || error.message.includes('PERMISSION_DENIED'))
-          ? 'Gemini API key is invalid or inactive. Please check Settings > Secrets.'
-          : 'Could not get a reply from the advisor. Please try again.';
-
+      const mapped = mapFriendlyGeminiError(
+        error,
+        'Could not get a reply from the advisor. Please try again.'
+      );
       if (!res.headersSent) {
-        return res.status(500).json({ error: errMsg });
+        return res.status(mapped.status).json({ error: mapped.message });
       }
-      res.write(`data: ${JSON.stringify({ error: errMsg })}\n\n`);
+      res.write(`data: ${JSON.stringify({ error: mapped.message })}\n\n`);
       return res.end();
     }
   });
 
-  // 3. fieldConditions Agent Endpoint (Open-Meteo + Spray/Irrigation Advisory)
+  // 3. fieldConditions Agent Endpoint (Open-Meteo + Deterministic Spray/Irrigation Advisory, 0 Gemini calls)
   app.get('/api/field-conditions', async (req, res) => {
     try {
-      const apiKey = process.env.GEMINI_API_KEY;
       const result = await runFieldConditionsAgent({
-        apiKey,
         lat: req.query.lat,
         lon: req.query.lon,
         label: req.query.label,
@@ -186,11 +231,10 @@ async function startServer() {
     }
   });
 
-  // 4. marketAgent Endpoint (/data/prices.json)
+  // 4. marketAgent Endpoint (/data/prices.json + Template Summary, 0 Gemini calls)
   app.get('/api/market-prices', async (_req, res) => {
     try {
-      const apiKey = process.env.GEMINI_API_KEY;
-      const result = await runMarketAgent(apiKey);
+      const result = await runMarketAgent();
       return res.json(result);
     } catch (error) {
       console.error('marketAgent error:', error);
@@ -218,41 +262,19 @@ async function startServer() {
 
       return res.json(result);
     } catch (error) {
-      if (error instanceof AgentValidationError) {
-        return res.status(error.statusCode).json({ error: error.message });
-      }
       console.error('ttsAgent error:', error);
-      const message = error instanceof Error ? error.message : 'Server error';
-      if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
-        return res.status(502).json({
-          error: 'Gemini API key is invalid or inactive. Please check Settings > Secrets.',
-        });
-      }
-      if (message.includes('RESOURCE_EXHAUSTED')) {
-        return res.status(429).json({
-          error: 'Speech service quota is temporarily full. Please wait a moment and try again.',
-        });
-      }
-      if (message.includes('NOT_FOUND')) {
-        return res.status(502).json({
-          error: 'Configured speech model was unavailable. Please try again.',
-        });
-      }
-      if (message.includes('UNAVAILABLE') || message.includes('503')) {
-        return res.status(503).json({
-          error: 'Speech service is temporarily busy. Please try again in a moment.',
-        });
-      }
-      return res.status(500).json({
-        error: 'Could not generate Urdu voice audio. Please try again.',
-      });
+      const mapped = mapFriendlyGeminiError(
+        error,
+        'Could not generate voice audio. Please try again.'
+      );
+      return res.status(mapped.status).json({ error: mapped.message });
     }
   });
 
   const server = http.createServer(app);
 
-  // 3. liveVoice Agent WebSocket Bridge (gemini-3.8-live)
-  const wss = new WebSocketServer({ server, path: '/api/live' });
+  // Live Voice Agent WebSocket Bridge (noServer so we never interfere with Vite client WebSocket upgrades)
+  const wss = new WebSocketServer({ noServer: true });
 
   wss.on('connection', async (clientWs: WebSocket) => {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -325,7 +347,11 @@ async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ws: { server },
+        hmr: process.env.DISABLE_HMR !== 'true',
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -336,6 +362,16 @@ async function startServer() {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
+
+  server.on('upgrade', (request, socket, head) => {
+    const reqUrl = request.url || '/';
+    const pathname = reqUrl.split('?')[0];
+    if (pathname === '/api/live') {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit('connection', ws, request);
+      });
+    }
+  });
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Kisan Saathi server running on http://0.0.0.0:${PORT}`);

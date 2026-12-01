@@ -8,6 +8,7 @@ import {
   generateContentWithRetry,
   normalizeMime,
   stripBase64Prefix,
+  type RetryOptions,
 } from './geminiClient.ts';
 
 export type ProblemType = 'disease' | 'pest' | 'nutrient' | 'unknown';
@@ -19,6 +20,7 @@ export interface CropDoctorInput {
   imageBase64?: unknown;
   imageMimeType?: unknown;
   textQuestion?: unknown;
+  retryOptions?: RetryOptions;
 }
 
 export interface CropDoctorResult {
@@ -146,64 +148,68 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
   parts.push({ text: promptLines.join('\n') });
 
   const ai = createGeminiClient(input.apiKey);
-  const response = await generateContentWithRetry(ai, {
-    model: 'gemini-4-hydrogen',
-    contents: { parts },
-    config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      systemInstruction: CROP_DOCTOR_INSTRUCTION,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          question: {
-            type: Type.STRING,
-            description: 'Clear English summary of the farmer question.',
+  const response = await generateContentWithRetry(
+    ai,
+    {
+      model: 'gemini-4-hydrogen',
+      contents: { parts },
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        systemInstruction: CROP_DOCTOR_INSTRUCTION,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            question: {
+              type: Type.STRING,
+              description: 'Clear English summary of the farmer question.',
+            },
+            crop: {
+              type: Type.STRING,
+              description: 'Identified crop (Wheat, Cotton, Rice, Mango, or Unsupported/Unknown).',
+            },
+            problem: {
+              type: Type.STRING,
+              description: 'Concise diagnosis of the crop problem in simple English, or why expert review is needed.',
+            },
+            type: {
+              type: Type.STRING,
+              description: 'Must be one of: disease, pest, nutrient, unknown.',
+            },
+            confidence: {
+              type: Type.NUMBER,
+              description: 'Confidence score from 0 to 1 (for example 0.82).',
+            },
+            symptoms_seen: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Visual or reported symptoms observed.',
+            },
+            recommended_actions: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Safe treatment types and actions without pesticide dosages, always advising confirmation with a local agriculture officer.',
+            },
+            needs_expert: {
+              type: Type.BOOLEAN,
+              description: 'True if photo is unclear, crop is unsupported, or local agriculture officer inspection is needed.',
+            },
           },
-          crop: {
-            type: Type.STRING,
-            description: 'Identified crop (Wheat, Cotton, Rice, Mango, or Unsupported/Unknown).',
-          },
-          problem: {
-            type: Type.STRING,
-            description: 'Concise diagnosis of the crop problem in simple English, or why expert review is needed.',
-          },
-          type: {
-            type: Type.STRING,
-            description: 'Must be one of: disease, pest, nutrient, unknown.',
-          },
-          confidence: {
-            type: Type.NUMBER,
-            description: 'Confidence score from 0 to 1 (for example 0.82).',
-          },
-          symptoms_seen: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-            description: 'Visual or reported symptoms observed.',
-          },
-          recommended_actions: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-            description: 'Safe treatment types and actions without pesticide dosages, always advising confirmation with a local agriculture officer.',
-          },
-          needs_expert: {
-            type: Type.BOOLEAN,
-            description: 'True if photo is unclear, crop is unsupported, or local agriculture officer inspection is needed.',
-          },
+          required: [
+            'question',
+            'crop',
+            'problem',
+            'type',
+            'confidence',
+            'symptoms_seen',
+            'recommended_actions',
+            'needs_expert',
+          ],
         },
-        required: [
-          'question',
-          'crop',
-          'problem',
-          'type',
-          'confidence',
-          'symptoms_seen',
-          'recommended_actions',
-          'needs_expert',
-        ],
       },
     },
-  });
+    input.retryOptions
+  );
 
   const rawText = (response.text ?? '').trim();
   if (!rawText) {

@@ -97,11 +97,17 @@ export function DiagnosisResultCard({
   onAskFollowUp,
 }: DiagnosisResultCardProps) {
   const { lang, isRtl, showUr, showEn, t } = useLanguage();
+  const speechText =
+    lang === 'en'
+      ? diagnosis.finalReplyEnglish || diagnosis.finalReplyUrdu
+      : diagnosis.finalReplyUrdu;
+
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioCached, setAudioCached] = useState(() =>
-    Boolean(getCachedTtsUrl(diagnosis.finalReplyUrdu))
+    Boolean(getCachedTtsUrl(speechText))
   );
+  const [ttsStatus, setTtsStatus] = useState<string | null>(null);
   const [ttsError, setTtsError] = useState<string | null>(null);
   const [showTrace, setShowTrace] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -116,12 +122,13 @@ export function DiagnosisResultCard({
   };
 
   useEffect(() => {
-    setAudioCached(Boolean(getCachedTtsUrl(diagnosis.finalReplyUrdu)));
+    setAudioCached(Boolean(getCachedTtsUrl(speechText)));
     setTtsError(null);
+    setTtsStatus(null);
     return () => {
       stopAudio();
     };
-  }, [diagnosis]);
+  }, [diagnosis, speechText]);
 
   const handlePlayReply = async () => {
     if (isPlaying) {
@@ -131,10 +138,14 @@ export function DiagnosisResultCard({
     if (isLoadingAudio) return;
 
     setTtsError(null);
+    setTtsStatus(null);
     setIsLoadingAudio(true);
 
     try {
-      const { objectUrl } = await fetchOrGetCachedTtsUrl(diagnosis.finalReplyUrdu);
+      const { objectUrl } = await fetchOrGetCachedTtsUrl(speechText, (msgEn, msgUr) => {
+        setTtsStatus(pickLang(lang, msgUr, msgEn));
+      });
+      setTtsStatus(null);
       setAudioCached(true);
 
       const audio = new Audio(objectUrl);
@@ -153,10 +164,11 @@ export function DiagnosisResultCard({
       await audio.play();
     } catch (err) {
       setIsPlaying(false);
+      setTtsStatus(null);
       setTtsError(
         err instanceof Error
           ? err.message
-          : t('اردو آواز تیار نہیں ہو سکی۔ دوبارہ کوشش کریں۔', 'Could not prepare speech audio. Try again.')
+          : t('آواز تیار نہیں ہو سکی۔ دوبارہ کوشش کریں۔', 'Could not prepare speech audio. Try again.')
       );
     } finally {
       setIsLoadingAudio(false);
@@ -266,17 +278,24 @@ export function DiagnosisResultCard({
         </div>
       </div>
 
+      {ttsStatus && (
+        <p className="text-sm text-[#92400E] bg-[#FEF7EC] border border-[#F6D7A7] rounded-xl px-4 py-2.5 flex items-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+          <span>{ttsStatus}</span>
+        </p>
+      )}
+
       {ttsError && (
         <p className="text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-4 py-2.5">
           {ttsError}
         </p>
       )}
 
-      {/* Final Checked Simple Urdu Reply (What is wrong, What to do, When) */}
+      {/* Final Checked Advice (Urdu &/or English per selected language mode) */}
       <div className="rounded-2xl bg-[#F4F8F2] border border-[#C9DBC4] p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className={`text-base font-bold text-[#0F5C2E] ${showUr ? 'font-urdu' : ''}`}>
-            {t('آسان اردو مشورہ', 'Simple Advice (Urdu)')}
+            {t('آسان اردو مشورہ', 'Simple Farm Advice')}
           </h3>
           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F5C2E]">
             <ShieldCheck className="w-4 h-4 shrink-0" />
@@ -288,34 +307,63 @@ export function DiagnosisResultCard({
           </span>
         </div>
 
-        <p dir="rtl" lang="ur" className="text-base sm:text-lg font-medium text-[#142017] font-urdu text-right">
-          {diagnosis.finalReplyUrdu}
-        </p>
+        {showUr && (
+          <p dir="rtl" lang="ur" className="text-base sm:text-lg font-medium text-[#142017] font-urdu text-right">
+            {diagnosis.finalReplyUrdu}
+          </p>
+        )}
+
+        {showEn && diagnosis.finalReplyEnglish && (
+          <p dir="ltr" className="text-sm sm:text-base font-medium text-[#142017] text-start leading-relaxed">
+            {diagnosis.finalReplyEnglish}
+          </p>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#DCE6D8]">
-          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5">
-            <span className="block text-xs font-bold text-[#4A594E] mb-1">
+          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5 space-y-1.5">
+            <span className="block text-xs font-bold text-[#4A594E]">
               {t('۱. مسئلہ', '1. What is wrong')}
             </span>
-            <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
-              {diagnosis.whatIsWrongUrdu}
-            </p>
+            {showUr && (
+              <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
+                {diagnosis.whatIsWrongUrdu}
+              </p>
+            )}
+            {showEn && (diagnosis.whatIsWrongEnglish || diagnosis.problem) && (
+              <p dir="ltr" className="text-xs sm:text-sm text-[#2F4034] text-start leading-relaxed">
+                {diagnosis.whatIsWrongEnglish || diagnosis.problem}
+              </p>
+            )}
           </div>
-          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5">
-            <span className="block text-xs font-bold text-[#4A594E] mb-1">
+          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5 space-y-1.5">
+            <span className="block text-xs font-bold text-[#4A594E]">
               {t('۲. کیا کریں', '2. What to do')}
             </span>
-            <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
-              {diagnosis.whatToDoUrdu}
-            </p>
+            {showUr && (
+              <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
+                {diagnosis.whatToDoUrdu}
+              </p>
+            )}
+            {showEn && (diagnosis.whatToDoEnglish || diagnosis.recommended_actions[0]) && (
+              <p dir="ltr" className="text-xs sm:text-sm text-[#2F4034] text-start leading-relaxed">
+                {diagnosis.whatToDoEnglish || diagnosis.recommended_actions[0]}
+              </p>
+            )}
           </div>
-          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5">
-            <span className="block text-xs font-bold text-[#4A594E] mb-1">
+          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5 space-y-1.5">
+            <span className="block text-xs font-bold text-[#4A594E]">
               {t('۳. کب کریں', '3. When to act')}
             </span>
-            <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
-              {diagnosis.whenToDoUrdu}
-            </p>
+            {showUr && (
+              <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
+                {diagnosis.whenToDoUrdu}
+              </p>
+            )}
+            {showEn && diagnosis.whenToDoEnglish && (
+              <p dir="ltr" className="text-xs sm:text-sm text-[#2F4034] text-start leading-relaxed">
+                {diagnosis.whenToDoEnglish}
+              </p>
+            )}
           </div>
         </div>
       </div>

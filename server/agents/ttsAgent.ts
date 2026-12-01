@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
-import { generateContentWithRetry } from './geminiClient.ts';
+import { generateContentWithRetry, type RetryOptions } from './geminiClient.ts';
 import { AgentValidationError } from './cropDoctor.ts';
 
 const DEFAULT_VOICE_NAME = 'Kore';
@@ -49,6 +49,7 @@ function resolveCacheFilePath(hashKey: string): string {
 export async function runTtsAgent(params: {
   apiKey: string;
   text: unknown;
+  retryOptions?: RetryOptions;
 }): Promise<TtsAgentResult> {
   const cleanText =
     typeof params.text === 'string' ? params.text.trim().slice(0, MAX_TTS_CHARS) : '';
@@ -87,7 +88,7 @@ export async function runTtsAgent(params: {
     // Cache miss on disk
   }
 
-  // 3. Generate Urdu speech via Gemini TTS (unary returns complete WAV file)
+  // 3. Generate speech via Gemini TTS (unary returns complete WAV file)
   const aiAlpha = new GoogleGenAI({
     apiKey: params.apiKey,
     apiVersion: 'v1alpha',
@@ -98,23 +99,27 @@ export async function runTtsAgent(params: {
     },
   });
 
-  const response = await generateContentWithRetry(aiAlpha, {
-    model: 'gemini-3.8-flash-lite-tts',
-    contents: [
-      {
-        role: 'user',
-        parts: [{ text: cleanText }],
-      },
-    ],
-    config: {
-      responseModalities: ['AUDIO'],
-      speechConfig: {
-        voiceConfig: {
-          prebuiltVoiceConfig: { voiceName: DEFAULT_VOICE_NAME },
+  const response = await generateContentWithRetry(
+    aiAlpha,
+    {
+      model: 'gemini-3.8-flash-lite-tts',
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: cleanText }],
+        },
+      ],
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: DEFAULT_VOICE_NAME },
+          },
         },
       },
     },
-  });
+    params.retryOptions
+  );
 
   const parts = response.candidates?.[0]?.content?.parts ?? [];
   const audioPart = parts.find((p) => typeof p.inlineData?.data === 'string' && p.inlineData.data.length > 0);

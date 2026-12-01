@@ -11,18 +11,25 @@ function base64ToWavObjectUrl(base64: string, mimeType = 'audio/wav'): string {
   return URL.createObjectURL(blob);
 }
 
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export function getCachedTtsUrl(text: string): string | null {
   const key = text.trim();
   return clientTtsAudioCache.get(key) ?? null;
 }
 
-export async function fetchOrGetCachedTtsUrl(text: string): Promise<{
+export async function fetchOrGetCachedTtsUrl(
+  text: string,
+  onStatus?: (message: string, messageUrdu: string) => void
+): Promise<{
   objectUrl: string;
   cached: boolean;
 }> {
   const key = text.trim();
   if (!key) {
-    throw new Error('سننے کے لیے کوئی اردو متن موجود نہیں ہے۔');
+    throw new Error('سننے کے لیے کوئی متن موجود نہیں ہے۔');
   }
 
   const existing = clientTtsAudioCache.get(key);
@@ -33,34 +40,51 @@ export async function fetchOrGetCachedTtsUrl(text: string): Promise<{
     return { objectUrl: existing, cached: true };
   }
 
-  const response = await fetch('/api/tts', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: key }),
-  });
+  const delays = [1000, 2000];
+  let lastError = 'آواز تیار نہیں ہو سکی۔ براہ کرم دوبارہ کوشش کریں۔';
 
-  const data = (await response.json()) as {
-    audioBase64?: string;
-    mimeType?: string;
-    cached?: boolean;
-    error?: string;
-  };
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    const response = await fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: key }),
+    });
 
-  if (!response.ok || !data.audioBase64) {
-    throw new Error(data.error || 'اردو آواز تیار نہیں ہو سکی۔ براہ کرم دوبارہ کوشش کریں۔');
-  }
+    const data = (await response.json().catch(() => ({}))) as {
+      audioBase64?: string;
+      mimeType?: string;
+      cached?: boolean;
+      error?: string;
+    };
 
-  const objectUrl = base64ToWavObjectUrl(data.audioBase64, data.mimeType || 'audio/wav');
-  clientTtsAudioCache.set(key, objectUrl);
+    if (response.ok && data.audioBase64) {
+      const objectUrl = base64ToWavObjectUrl(data.audioBase64, data.mimeType || 'audio/wav');
+      clientTtsAudioCache.set(key, objectUrl);
 
-  if (clientTtsAudioCache.size > MAX_CLIENT_CACHE) {
-    const oldest = clientTtsAudioCache.entries().next().value;
-    if (oldest) {
-      const [oldKey, oldUrl] = oldest;
-      clientTtsAudioCache.delete(oldKey);
-      URL.revokeObjectURL(oldUrl);
+      if (clientTtsAudioCache.size > MAX_CLIENT_CACHE) {
+        const oldest = clientTtsAudioCache.entries().next().value;
+        if (oldest) {
+          const [oldKey, oldUrl] = oldest;
+          clientTtsAudioCache.delete(oldKey);
+          URL.revokeObjectURL(oldUrl);
+        }
+      }
+
+      return { objectUrl, cached: Boolean(data.cached) };
     }
+
+    lastError = data.error || lastError;
+    const isBusy = response.status === 429 || response.status === 503;
+    if (!isBusy || attempt >= delays.length) {
+      throw new Error(lastError);
+    }
+
+    onStatus?.(
+      'The server is busy, retrying...',
+      'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...'
+    );
+    await sleepMs(delays[attempt]);
   }
 
-  return { objectUrl, cached: Boolean(data.cached) };
+  throw new Error(lastError);
 }

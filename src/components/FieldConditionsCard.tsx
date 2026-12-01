@@ -26,6 +26,7 @@ interface FieldConditionsData {
   isDefaultLocation: boolean;
   days: DailyForecast[];
   advisory: string;
+  advisoryUrdu?: string;
   fetchedAt: string;
 }
 
@@ -48,7 +49,7 @@ interface FieldConditionsCardProps {
 }
 
 export function FieldConditionsCard({ onLocationResolved }: FieldConditionsCardProps) {
-  const { lang, isRtl, t } = useLanguage();
+  const { lang, isRtl, showUr, showEn, t } = useLanguage();
   const [data, setData] = useState<FieldConditionsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [locating, setLocating] = useState(false);
@@ -220,13 +221,20 @@ export function FieldConditionsCard({ onLocationResolved }: FieldConditionsCardP
             ))}
           </div>
 
-          <div className="rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] p-4">
-            <h3 className="text-xs font-bold text-[#124E2A] mb-1">
+          <div className="rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] p-4 space-y-1.5">
+            <h3 className="text-xs font-bold text-[#124E2A]">
               {t('سپرے اور آبپاشی کا مشورہ', 'Spray & Irrigation Advisory')}
             </h3>
-            <p dir="auto" className="text-sm text-[#142017] leading-relaxed">
-              {data.advisory}
-            </p>
+            {showUr && (data.advisoryUrdu || data.advisory) && (
+              <p dir="rtl" lang="ur" className="text-sm text-[#142017] leading-relaxed font-urdu text-right">
+                {data.advisoryUrdu || data.advisory}
+              </p>
+            )}
+            {showEn && data.advisory && (
+              <p dir="ltr" className="text-xs sm:text-sm text-[#142017] leading-relaxed text-start">
+                {data.advisory}
+              </p>
+            )}
           </div>
         </>
       ) : null}

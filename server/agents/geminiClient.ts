@@ -1,6 +1,8 @@
 import { GoogleGenAI, type GenerateContentParameters, type GenerateContentResponse } from '@google/genai';
+import crypto from 'crypto';
 
 export const MAX_MEDIA_BYTES = 8 * 1024 * 1024; // 8 MB
+export const TEN_MINUTES_MS = 10 * 60 * 1000;
 
 export const ALLOWED_AUDIO_MIMES = new Set([
   'audio/webm',
@@ -24,6 +26,55 @@ export const ALLOWED_IMAGE_MIMES = new Set([
   'image/heif',
 ]);
 
+export class TtlCache<T> {
+  private readonly store = new Map<string, { value: T; expiresAt: number }>();
+  private readonly ttlMs: number;
+  private readonly maxItems: number;
+
+  constructor(ttlMs = TEN_MINUTES_MS, maxItems = 200) {
+    this.ttlMs = ttlMs;
+    this.maxItems = maxItems;
+  }
+
+  get(key: string): T | null {
+    const entry = this.store.get(key);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+      this.store.delete(key);
+      return null;
+    }
+    // Refresh LRU order
+    this.store.delete(key);
+    this.store.set(key, entry);
+    return entry.value;
+  }
+
+  set(key: string, value: T): void {
+    if (this.store.has(key)) {
+      this.store.delete(key);
+    }
+    this.store.set(key, {
+      value,
+      expiresAt: Date.now() + this.ttlMs,
+    });
+    if (this.store.size > this.maxItems) {
+      const oldestKey = this.store.keys().next().value;
+      if (oldestKey) {
+        this.store.delete(oldestKey);
+      }
+    }
+  }
+}
+
+export function hashRequestParts(parts: Array<string | number | boolean | null | undefined>): string {
+  const hash = crypto.createHash('sha256');
+  for (const part of parts) {
+    hash.update(String(part ?? ''));
+    hash.update('\u0000');
+  }
+  return hash.digest('hex');
+}
+
 export function createGeminiClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
@@ -35,12 +86,24 @@ export function createGeminiClient(apiKey: string): GoogleGenAI {
   });
 }
 
-function isTransientUpstreamError(err: unknown): boolean {
+export function isRateLimitOrBusyError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  const upper = msg.toUpperCase();
+  return (
+    upper.includes('429') ||
+    upper.includes('RESOURCE_EXHAUSTED') ||
+    upper.includes('TOO_MANY_REQUESTS') ||
+    upper.includes('QUOTA') ||
+    upper.includes('RATE_LIMIT') ||
+    upper.includes('503') ||
+    upper.includes('UNAVAILABLE')
+  );
+}
+
+function isRetryableGeminiError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   return (
-    msg.includes('UNAVAILABLE') ||
-    msg.includes('"code":503') ||
-    msg.includes('503') ||
+    isRateLimitOrBusyError(err) ||
     msg.includes('DEADLINE_EXCEEDED') ||
     msg.includes('ECONNRESET') ||
     msg.includes('ETIMEDOUT')
@@ -51,11 +114,19 @@ function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export interface RetryOptions {
+  onRetry?: (attempt: number, delayMs: number, err: unknown) => void;
+}
+
+/**
+ * Runs ai.models.generateContent with exponential backoff (up to 3 tries) on 429/503/transient errors.
+ */
 export async function generateContentWithRetry(
   ai: GoogleGenAI,
-  params: GenerateContentParameters
+  params: GenerateContentParameters,
+  options?: RetryOptions
 ): Promise<GenerateContentResponse> {
-  const delays = [500, 1200];
+  const delays = [1000, 2000]; // Up to 3 tries total (initial + 2 exponential backoff retries)
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= delays.length; attempt++) {
@@ -63,21 +134,13 @@ export async function generateContentWithRetry(
       return await ai.models.generateContent(params);
     } catch (err) {
       lastError = err;
-      if (!isTransientUpstreamError(err)) {
+      if (!isRetryableGeminiError(err) || attempt >= delays.length) {
         throw err;
       }
-      if (attempt < delays.length) {
-        await sleepMs(delays[attempt]);
-      }
+      const delayMs = delays[attempt];
+      options?.onRetry?.(attempt + 1, delayMs, err);
+      await sleepMs(delayMs);
     }
-  }
-
-  // If gemini-4-hydrogen remains temporarily overloaded (503), fall back to gemini-3.1-flash-lite
-  if (params.model === 'gemini-4-hydrogen' && isTransientUpstreamError(lastError)) {
-    return await ai.models.generateContent({
-      ...params,
-      model: 'gemini-3.1-flash-lite',
-    });
   }
 
   throw lastError;
