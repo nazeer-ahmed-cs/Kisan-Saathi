@@ -117,14 +117,14 @@ service cloud.firestore {
 
     match /consultations/{consultationId} {
       allow get: if isSignedIn() && isValidId(consultationId) && isOwnerId(existing().userId);
-      allow list: if isSignedIn();
+      allow list: if isSignedIn() && isOwnerId(existing().userId);
       allow create: if isSignedIn() && isValidId(consultationId) && isValidConsultation(incoming());
       allow update: if isSignedIn()
         && isValidId(consultationId)
         && isOwnerId(existing().userId)
-        && isValidConsultation(incoming())
         && incoming().userId == existing().userId
-        && incoming().createdAt == existing().createdAt;
+        && incoming().createdAt == existing().createdAt
+        && isValidConsultation(incoming());
       allow delete: if isSignedIn() && isValidId(consultationId) && isOwnerId(existing().userId);
     }
   }
