@@ -5,7 +5,7 @@ import {
   MAX_MEDIA_BYTES,
   createGeminiClient,
   estimateDecodedBytes,
-  generateContentWithRetry,
+  generateContentWithMeta,
   normalizeMime,
   stripBase64Prefix,
   type RetryOptions,
@@ -20,6 +20,7 @@ export interface CropDoctorInput {
   imageBase64?: unknown;
   imageMimeType?: unknown;
   textQuestion?: unknown;
+  cropGuess?: string;
   retryOptions?: RetryOptions;
 }
 
@@ -32,6 +33,12 @@ export interface CropDoctorResult {
   symptoms_seen: string[];
   recommended_actions: string[];
   needs_expert: boolean;
+}
+
+export interface CropDoctorAgentOutput {
+  result: CropDoctorResult;
+  modelUsed: string;
+  fallbackUsed: boolean;
 }
 
 export class AgentValidationError extends Error {
@@ -90,7 +97,7 @@ function normalizeProblemType(rawType: unknown): ProblemType {
   return 'unknown';
 }
 
-export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDoctorResult> {
+export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDoctorAgentOutput> {
   const cleanAudio = stripBase64Prefix(input.audioBase64);
   const audioMime = normalizeMime(input.audioMimeType);
   const cleanImage = stripBase64Prefix(input.imageBase64);
@@ -134,6 +141,9 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
   if (textQuestion) {
     promptLines.push(`Farmer written question: ${textQuestion}`);
   }
+  if (input.cropGuess && input.cropGuess !== 'Unknown') {
+    promptLines.push(`Router crop hint (verify against photo/text): ${input.cropGuess}`);
+  }
   if (!cleanImage) {
     promptLines.push(
       'No photo was provided. Only diagnose if the crop is clearly one of Wheat, Cotton, Rice, or Mango and the symptoms are clear; otherwise set needs_expert: true and type: "unknown".'
@@ -148,7 +158,7 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
   parts.push({ text: promptLines.join('\n') });
 
   const ai = createGeminiClient(input.apiKey);
-  const response = await generateContentWithRetry(
+  const { response, modelUsed, fallbackUsed } = await generateContentWithMeta(
     ai,
     {
       model: 'gemini-4-hydrogen',
@@ -273,19 +283,23 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
         : 'The crop photo or description is unclear. Please consult a local agriculture officer for an in-field inspection.';
 
   return {
-    question:
-      typeof parsed.question === 'string' && parsed.question.trim()
-        ? parsed.question.trim().slice(0, 1950)
-        : textQuestion || 'Crop photo and voice inquiry',
-    crop,
-    problem: problemText,
-    type: problemType,
-    confidence,
-    symptoms_seen:
-      symptoms_seen.length > 0
-        ? symptoms_seen
-        : ['Unable to confirm clear symptoms from the submitted input.'],
-    recommended_actions,
-    needs_expert: needsExpert,
+    result: {
+      question:
+        typeof parsed.question === 'string' && parsed.question.trim()
+          ? parsed.question.trim().slice(0, 1950)
+          : textQuestion || 'Crop photo and voice inquiry',
+      crop,
+      problem: problemText,
+      type: problemType,
+      confidence,
+      symptoms_seen:
+        symptoms_seen.length > 0
+          ? symptoms_seen
+          : ['Unable to confirm clear symptoms from the submitted input.'],
+      recommended_actions,
+      needs_expert: needsExpert,
+    },
+    modelUsed,
+    fallbackUsed,
   };
 }

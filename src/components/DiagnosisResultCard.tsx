@@ -176,6 +176,10 @@ export function DiagnosisResultCard({
   };
 
   const cropDoc = diagnosis.cropDoctorResult;
+  const cropDocStep = diagnosis.agentTrace.find((s) => s.agent === 'cropDoctor');
+  const cropDoctorUsedFallback = Boolean(
+    diagnosis.cropDoctorFallbackUsed || cropDocStep?.fallback_used
+  );
   const conf = cropDoc ? getConfidenceMeta(cropDoc.confidence, cropDoc.needs_expert, lang) : null;
   const ConfIcon = conf?.icon;
   const cropPair = CROP_PAIRS[diagnosis.crop];
@@ -396,6 +400,21 @@ export function DiagnosisResultCard({
                 style={{ width: `${conf.pct}%` }}
               />
             </div>
+
+            {cropDoctorUsedFallback && (
+              <div className="mt-3 pt-2.5 border-t border-black/10 text-xs sm:text-sm space-y-0.5">
+                {showUr && (
+                  <p dir="rtl" lang="ur" className="font-urdu text-right">
+                    نوٹ: سرور مصروف ہونے کی وجہ سے تشخیص متبادل تیز ماڈل پر کی گئی ہے، اس لیے اعتماد کچھ کم ہو سکتا ہے۔
+                  </p>
+                )}
+                {showEn && (
+                  <p dir="ltr" className="text-start">
+                    Note: Diagnosis ran on the fallback Flash-Lite model, so confidence may be lower.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {cropDoc.needs_expert && (
@@ -506,23 +525,37 @@ export function DiagnosisResultCard({
             {diagnosis.agentTrace.map((step, index) => {
               const agentPair = AGENT_PAIRS[step.agent];
               const agentName = agentPair ? t(agentPair[0], agentPair[1]) : step.agent;
+              const isNoGemini = step.model_used.startsWith('none');
               return (
-                <div key={`${step.agent}-${index}`} className="p-4 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-[#157A3D]">
-                      {index + 1}. {agentName}
-                    </span>
+                <div key={`${step.agent}-${index}`} className="p-4 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#ECF7F0] border border-[#B8DEC6] text-xs font-bold text-[#0F5C2E]">
+                        {index + 1}. {agentName}
+                      </span>
+                      {step.fallback_used ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FEF7EC] border border-[#F6D7A7] text-[11px] font-bold text-[#92400E]">
+                          {t(`متبادل ماڈل (${step.model_used})`, `Fallback · ${step.model_used}`)}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#F3F6F0] border border-[#DCE3D7] text-[11px] font-semibold text-[#4A594E]">
+                          {isNoGemini
+                            ? t('بغیر AI (موسم/ڈیٹا)', 'No Gemini · Rules/Template')
+                            : step.model_used}
+                        </span>
+                      )}
+                    </div>
                     <span dir="ltr" className="text-xs font-semibold text-[#4A594E] tabular-nums">
-                      {step.durationMs} ms
+                      {step.duration_ms} ms
                     </span>
                   </div>
                   <p className="text-xs text-[#4A594E]">
                     <strong className="text-[#142017]">{t('ان پٹ', 'Input', ' / ')}: </strong>
-                    <span dir="auto">{step.inputSummary}</span>
+                    <span dir="auto">{step.input_summary}</span>
                   </p>
                   <p className="text-xs text-[#4A594E]">
                     <strong className="text-[#142017]">{t('نتیجہ', 'Output', ' / ')}: </strong>
-                    <span dir="auto">{step.outputSummary}</span>
+                    <span dir="auto">{step.output_summary}</span>
                   </p>
                 </div>
               );

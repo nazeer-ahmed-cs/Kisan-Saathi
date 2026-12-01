@@ -2,9 +2,11 @@ export type ProblemType = 'disease' | 'pest' | 'nutrient' | 'unknown';
 
 export interface AgentTraceStep {
   agent: string;
-  inputSummary: string;
-  outputSummary: string;
-  durationMs: number;
+  model_used: string;
+  input_summary: string;
+  output_summary: string;
+  duration_ms: number;
+  fallback_used: boolean;
 }
 
 export interface CropDoctorDiagnosis {
@@ -37,6 +39,7 @@ export interface DiagnosisResponse {
   finalReplyEnglish?: string;
   checkerRewritten: boolean;
   checkerIssues: string[];
+  cropDoctorFallbackUsed?: boolean;
   agentsCalled: string[];
   agentTrace: AgentTraceStep[];
   totalDurationMs: number;

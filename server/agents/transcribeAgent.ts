@@ -3,12 +3,19 @@ import {
   MAX_MEDIA_BYTES,
   createGeminiClient,
   estimateDecodedBytes,
-  generateContentWithRetry,
+  generateContentWithMeta,
   normalizeMime,
   stripBase64Prefix,
   type RetryOptions,
 } from './geminiClient.ts';
 import { AgentValidationError } from './cropDoctor.ts';
+
+export interface TranscribeAgentOutput {
+  transcribedQuestion: string;
+  usedAudio: boolean;
+  modelUsed: string;
+  fallbackUsed: boolean;
+}
 
 export async function runTranscribeAgent(params: {
   apiKey: string;
@@ -17,7 +24,7 @@ export async function runTranscribeAgent(params: {
   textQuestion?: unknown;
   hasPhoto: boolean;
   retryOptions?: RetryOptions;
-}): Promise<{ transcribedQuestion: string; usedAudio: boolean }> {
+}): Promise<TranscribeAgentOutput> {
   const cleanAudio = stripBase64Prefix(params.audioBase64);
   const audioMime = normalizeMime(params.audioMimeType);
   const textQuestion =
@@ -35,6 +42,8 @@ export async function runTranscribeAgent(params: {
       transcribedQuestion:
         textQuestion || 'Farmer uploaded a crop photo asking what is wrong with the crop.',
       usedAudio: false,
+      modelUsed: 'none (text-input)',
+      fallbackUsed: false,
     };
   }
 
@@ -50,7 +59,7 @@ export async function runTranscribeAgent(params: {
     ? `Transcribe and clarify this Pakistani farmer voice note (which may be in Urdu, Punjabi, Sindhi, or English) and combine it with their written note ("${textQuestion}"). Output only one clear summary of what the farmer is asking in plain English without adding extra advice.`
     : 'Transcribe and translate this Pakistani farmer voice note (which may be in Urdu, Punjabi, Sindhi, or English) accurately into a concise, clear question in plain English without adding extra advice.';
 
-  const response = await generateContentWithRetry(
+  const { response, modelUsed, fallbackUsed } = await generateContentWithMeta(
     ai,
     {
       model: 'gemini-3.5-transcribe',
@@ -72,5 +81,7 @@ export async function runTranscribeAgent(params: {
     transcribedQuestion:
       transcribed || textQuestion || 'Farmer sent a voice message about their crop.',
     usedAudio: true,
+    modelUsed,
+    fallbackUsed,
   };
 }

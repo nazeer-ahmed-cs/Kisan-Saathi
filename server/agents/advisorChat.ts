@@ -5,6 +5,7 @@ import {
   hashRequestParts,
   isModelInCooldown,
   isRateLimitOrBusyError,
+  isTimeoutError,
   markModelCooldown,
 } from './geminiClient.ts';
 
@@ -130,7 +131,7 @@ export async function streamAdvisorChatAgent(
         throw err;
       }
 
-      if (attempt < delays.length) {
+      if (attempt < delays.length && !(activeModel !== fallbackModel && isTimeoutError(err))) {
         onStatus?.(
           'The server is busy, retrying...',
           'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...'
@@ -140,9 +141,26 @@ export async function streamAdvisorChatAgent(
       }
 
       if (activeModel !== fallbackModel) {
+        onStatus?.(
+          'The server is busy, retrying...',
+          'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...'
+        );
         markModelCooldown(activeModel);
-        await runStreamForModel(fallbackModel);
-        return;
+        for (let fbAttempt = 0; fbAttempt <= delays.length; fbAttempt++) {
+          try {
+            await runStreamForModel(fallbackModel);
+            return;
+          } catch (fbErr) {
+            if (!isRateLimitOrBusyError(fbErr) || fbAttempt >= delays.length) {
+              throw fbErr;
+            }
+            onStatus?.(
+              'The server is busy, retrying...',
+              'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...'
+            );
+            await sleepMs(delays[fbAttempt]);
+          }
+        }
       }
 
       throw err;
