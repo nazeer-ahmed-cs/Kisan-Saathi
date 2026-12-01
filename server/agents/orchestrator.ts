@@ -116,9 +116,7 @@ export async function runKisanOrchestrator(params: {
   const trace: AgentTraceStep[] = [];
   const recordStep = (step: AgentTraceStep) => {
     trace.push(step);
-    console.log(`[agent-step] ${JSON.stringify(step)}`);
   };
-
   // Step 1: Transcribe / understand voice or text question
   const transcribeStart = Date.now();
   const { transcribedQuestion, usedAudio } = await runTranscribeAgent({
@@ -150,7 +148,6 @@ export async function runKisanOrchestrator(params: {
     hasPhoto,
     retryOptions: retryOptionsFor('router'),
   }).catch((err) => {
-    console.error('[orchestrator] routerAgent failed:', err);
     throw err;
   });
 
@@ -183,7 +180,6 @@ export async function runKisanOrchestrator(params: {
             retryOptions: retryOptionsFor('cropDoctor'),
             fallbackUsedRef,
           }).catch((err) => {
-            console.error('[orchestrator] cropDoctor failed:', err);
             throw err;
           });
           recordStep({
@@ -207,7 +203,6 @@ export async function runKisanOrchestrator(params: {
             lon: params.lon,
             label: params.locationLabel,
           }).catch((err) => {
-            console.error('[orchestrator] fieldConditions failed:', err);
             throw err;
           });
           const day0 = res.days[0];
@@ -228,8 +223,7 @@ export async function runKisanOrchestrator(params: {
       ? (async (): Promise<MarketAgentResult> => {
           const t0 = Date.now();
           const res = await runMarketAgent().catch((err) => {
-            console.error('[orchestrator] marketAgent failed:', err);
-            throw err;
+throw err;
           });
           recordStep({
             agent: 'marketAgent',
@@ -256,7 +250,6 @@ export async function runKisanOrchestrator(params: {
     market: marketResult,
     retryOptions: retryOptionsFor('advisor'),
   }).catch((err) => {
-    console.error('[orchestrator] advisorAgent failed:', err);
     throw err;
   });
   recordStep({
@@ -278,7 +271,6 @@ export async function runKisanOrchestrator(params: {
     market: marketResult,
     retryOptions: retryOptionsFor('checker'),
   }).catch((err) => {
-    console.error('[orchestrator] checkerAgent failed:', err);
     throw err;
   });
   recordStep({

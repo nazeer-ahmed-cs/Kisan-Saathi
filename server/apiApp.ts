@@ -26,6 +26,12 @@ function mapFriendlyGeminiError(error: unknown, fallback: string): { status: num
       message: 'Gemini API key is invalid or inactive. Please check Settings > Secrets.',
     };
   }
+  if (raw.includes('GEMINI_TIMEOUT') || raw.includes('TIMEOUT') || raw.includes('TIMED OUT') || raw.includes('DEADLINE_EXCEEDED')) {
+    return {
+      status: 504,
+      message: 'The AI service took too long to respond. Please try again.',
+    };
+  }
   if (isRateLimitOrBusyError(error)) {
     const status = raw.includes('503') || raw.toUpperCase().includes('UNAVAILABLE') ? 503 : 429;
     return {
@@ -47,7 +53,11 @@ export function createApiApp(): express.Express {
   app.use(express.json({ limit: '16mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok' });
+    res.status(200).json({
+      status: 'ok',
+      service: 'kisan-saathi',
+      timestamp: new Date().toISOString(),
+    });
   });
 
   app.post('/api/transcribe', async (req, res) => {
@@ -67,8 +77,7 @@ export function createApiApp(): express.Express {
       });
       return res.json(result);
     } catch (error) {
-      console.error('transcribe error:', error);
-      const mapped = mapFriendlyGeminiError(
+const mapped = mapFriendlyGeminiError(
         error,
         'Could not transcribe voice note. Please try again.'
       );
@@ -137,8 +146,7 @@ export function createApiApp(): express.Express {
       }
       return res.json(result);
     } catch (error) {
-      console.error('diagnose orchestrator error:', error);
-      const mapped = mapFriendlyGeminiError(
+const mapped = mapFriendlyGeminiError(
         error,
         'An error occurred while analyzing your crop. Please try again.'
       );
@@ -218,8 +226,7 @@ export function createApiApp(): express.Express {
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
       return res.end();
     } catch (error) {
-      console.error('advisorChat agent error:', error);
-      const mapped = mapFriendlyGeminiError(
+const mapped = mapFriendlyGeminiError(
         error,
         'Could not get a reply from the advisor. Please try again.'
       );
@@ -241,8 +248,7 @@ export function createApiApp(): express.Express {
       });
       return res.json(result);
     } catch (error) {
-      console.error('fieldConditions agent error:', error);
-      return res.status(502).json({
+return res.status(502).json({
         error: 'Could not load field weather conditions. Please try again.',
       });
     }
@@ -254,8 +260,7 @@ export function createApiApp(): express.Express {
       const result = await runMarketAgent();
       return res.json(result);
     } catch (error) {
-      console.error('marketAgent error:', error);
-      return res.status(500).json({
+return res.status(500).json({
         error: 'Could not load crop market prices.',
       });
     }
@@ -279,13 +284,16 @@ export function createApiApp(): express.Express {
 
       return res.json(result);
     } catch (error) {
-      console.error('ttsAgent error:', error);
       const mapped = mapFriendlyGeminiError(
         error,
         'Could not generate voice audio. Please try again.'
       );
       return res.status(mapped.status).json({ error: mapped.message });
     }
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API route not found.' });
   });
 
   return app;

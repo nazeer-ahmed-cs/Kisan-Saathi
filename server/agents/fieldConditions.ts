@@ -177,13 +177,19 @@ export async function runFieldConditionsAgent(params: {
   url.searchParams.set('forecast_days', '3');
   url.searchParams.set('timezone', 'auto');
 
-  const response = await fetch(url.toString(), {
-    headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(8000),
-  });
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch (err) {
+    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || /timeout|abort/i.test(err.message));
+    throw new Error(isTimeout ? 'WEATHER_TIMEOUT' : 'WEATHER_UNAVAILABLE');
+  }
 
   if (!response.ok) {
-    throw new Error(`Open-Meteo weather request failed (${response.status}).`);
+    throw new Error('WEATHER_UNAVAILABLE');
   }
 
   const data = (await response.json()) as OpenMeteoResponse;

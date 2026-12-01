@@ -84,8 +84,7 @@ export default function App() {
           await ensureAnonymousAuth();
           return;
         } catch (err) {
-          console.error('Anonymous auth failed:', err);
-        }
+}
       }
       if (!active) return;
       setUser(currentUser);
@@ -112,8 +111,7 @@ export default function App() {
         setHistoryLoading(false);
       },
       (err) => {
-        console.error('History subscription error:', err);
-        setHistoryLoading(false);
+setHistoryLoading(false);
       }
     );
 
@@ -132,8 +130,7 @@ export default function App() {
       setIsSaved(true);
       pendingSaveRef.current = null;
     } catch (err) {
-      console.error('Save consultation error:', err);
-      setSaveError(
+setSaveError(
         err instanceof Error
           ? err.message
           : t('مشورہ محفوظ نہیں ہو سکا۔', 'Could not save this consultation.')
@@ -152,8 +149,7 @@ export default function App() {
         await persistConsultation(signedInUser.uid, pending.diagnosis, pending.meta);
       }
     } catch (err) {
-      console.error('Sign in failed:', err);
-      setAuthError(
+setAuthError(
         t('گوگل لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'Google sign-in did not complete. Please try again.')
       );
     }
@@ -164,8 +160,7 @@ export default function App() {
     try {
       await signOutFarmer();
     } catch (err) {
-      console.error('Sign out failed:', err);
-    }
+}
   };
 
   const canSubmit =
@@ -705,6 +700,14 @@ export default function App() {
           </div>
         </div>
       </main>
+
+      <footer className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-2">
+        <div className="border-t border-[#DCE3D7] pt-4 text-[11px] sm:text-xs text-[#6E7D72] leading-relaxed space-y-1">
+          <p>{t('منڈی کی قیمتیں نمونہ ڈیٹا ہیں، براہ کرم مقامی منڈی سے تصدیق کریں۔', 'Mandi prices shown are sample data; please verify with your local mandi.')}</p>
+          <p>{t('یہ مشورہ زرعی افسر کا متبادل نہیں ہے۔', 'This advice is not a substitute for an agriculture officer.')}</p>
+          <p>{t('کسان ساتھی · حدود: AI غلطی کر سکتا ہے، دوائی کی مقدار کی تصدیق مقامی ماہر سے کریں۔', 'Kisan Saathi · Limitations: AI can make mistakes; confirm pesticide dosages with a local expert.')}</p>
+        </div>
+      </footer>
 
       {/* Mobile Fixed Bottom Thumb-Zone Navigation (56px, 4 destinations) */}
       <nav

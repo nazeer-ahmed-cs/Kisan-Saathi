@@ -98,9 +98,10 @@ export async function streamAdvisorChatAgent(
       config: { systemInstruction },
     });
 
-    const streamResponse = await chat.sendMessageStream({
-      message: input.message,
-    });
+    const streamResponse = await Promise.race([
+      chat.sendMessageStream({ message: input.message }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), 25000)),
+    ]);
 
     for await (const chunk of streamResponse) {
       const text = chunk.text ?? '';

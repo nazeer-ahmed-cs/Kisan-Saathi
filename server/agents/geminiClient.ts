@@ -99,7 +99,8 @@ export function isRateLimitOrBusyError(err: unknown): boolean {
     upper.includes('503') ||
     upper.includes('UNAVAILABLE') ||
     upper.includes('TIMEOUT') ||
-    upper.includes('TIMED OUT')
+    upper.includes('TIMED OUT') ||
+    upper.includes('DEADLINE_EXCEEDED')
   );
 }
 
@@ -117,6 +118,20 @@ function isRetryableGeminiError(err: unknown): boolean {
 
 function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label}_TIMEOUT`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export interface RetryOptions {
@@ -157,18 +172,20 @@ function buildFallbackParams(
   };
 }
 
+const GEMINI_CALL_TIMEOUT_MS = 25000;
+
 async function runWithShortRetry(
   ai: GoogleGenAI,
   params: GenerateContentParameters,
   onRetry?: (attempt: number, delayMs: number, err: unknown) => void
 ): Promise<GenerateContentResponse> {
   try {
-    return await ai.models.generateContent(params);
+    return await withTimeout(ai.models.generateContent(params), GEMINI_CALL_TIMEOUT_MS, 'GEMINI');
   } catch (err) {
     if (!isRetryableGeminiError(err)) throw err;
     onRetry?.(1, 1500, err);
     await sleepMs(1500);
-    return ai.models.generateContent(params);
+    return withTimeout(ai.models.generateContent(params), GEMINI_CALL_TIMEOUT_MS, 'GEMINI');
   }
 }
 
@@ -193,7 +210,7 @@ export async function generateContentWithRetry(
 
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      return await ai.models.generateContent(params);
+      return await withTimeout(ai.models.generateContent(params), GEMINI_CALL_TIMEOUT_MS, 'GEMINI');
     } catch (err) {
       lastError = err;
       if (!isRetryableGeminiError(err) || attempt >= delays.length) {

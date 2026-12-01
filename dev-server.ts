@@ -11,7 +11,7 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 8080;
 
 async function startServer() {
   const app = createApiApp();
@@ -45,14 +45,12 @@ async function startServer() {
         onOutputTranscript: (outputTranscript) => sendJson({ outputTranscript }),
         onInterrupted: () => sendJson({ interrupted: true }),
         onTurnComplete: () => sendJson({ turnComplete: true }),
-        onError: (err) => {
-          console.error('liveVoice agent error:', err);
+        onError: () => {
           sendJson({ error: 'Live voice session encountered an error. Please reconnect.' });
         },
         onClose: () => sendJson({ closed: true }),
       });
-    } catch (err) {
-      console.error('Failed to connect liveVoice agent:', err);
+    } catch {
       sendJson({
         error: 'Could not start real-time voice session. Please check your connection or API key.',
       });
@@ -120,8 +118,7 @@ async function startServer() {
   });
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Kisan Saathi server running on http://0.0.0.0:${PORT}`);
-  });
+});
 }
 
 startServer();

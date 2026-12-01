@@ -35,15 +35,13 @@ wss.on('connection', async (clientWs: WebSocket) => {
       onOutputTranscript: (outputTranscript) => sendJson({ outputTranscript }),
       onInterrupted: () => sendJson({ interrupted: true }),
       onTurnComplete: () => sendJson({ turnComplete: true }),
-      onError: (err) => {
-        console.error('liveVoice agent error:', err);
+      onError: () => {
         sendJson({ error: 'Live voice session encountered an error. Please reconnect.' });
       },
       onClose: () => sendJson({ closed: true }),
     });
   } catch (err) {
-    console.error('Failed to connect liveVoice agent:', err);
-    sendJson({
+sendJson({
       error: 'Could not start real-time voice session. Please check your connection or API key.',
     });
     clientWs.close();
