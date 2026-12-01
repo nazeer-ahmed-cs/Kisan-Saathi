@@ -172,7 +172,7 @@ function buildFallbackParams(
   };
 }
 
-const GEMINI_CALL_TIMEOUT_MS = 25000;
+const GEMINI_CALL_TIMEOUT_MS = 12000;
 
 async function runWithShortRetry(
   ai: GoogleGenAI,
@@ -183,22 +183,21 @@ async function runWithShortRetry(
     return await withTimeout(ai.models.generateContent(params), GEMINI_CALL_TIMEOUT_MS, 'GEMINI');
   } catch (err) {
     if (!isRetryableGeminiError(err)) throw err;
-    onRetry?.(1, 1500, err);
-    await sleepMs(1500);
+    onRetry?.(1, 1000, err);
+    await sleepMs(1000);
     return withTimeout(ai.models.generateContent(params), GEMINI_CALL_TIMEOUT_MS, 'GEMINI');
   }
 }
 
 /**
- * Runs ai.models.generateContent with exponential backoff (up to 3 tries) on 429/503/transient errors,
- * and falls back to a lightweight Flash model if the primary model quota is exhausted.
+ * Runs ai.models.generateContent with 1 retry (2 tries total), 1s backoff, and optional fallback.
  */
 export async function generateContentWithRetry(
   ai: GoogleGenAI,
   params: GenerateContentParameters,
   options?: RetryOptions
 ): Promise<GenerateContentResponse> {
-  const delays = [1000, 2000]; // Up to 3 tries total (initial + 2 exponential backoff retries)
+  const delays = [1000]; // 2 tries total
   const fallbackModel = options?.fallbackModel;
 
   if (fallbackModel && fallbackModel !== params.model && isModelInCooldown(params.model)) {
@@ -207,25 +206,16 @@ export async function generateContentWithRetry(
   }
 
   let lastError: unknown;
-
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
       return await withTimeout(ai.models.generateContent(params), GEMINI_CALL_TIMEOUT_MS, 'GEMINI');
     } catch (err) {
       lastError = err;
       if (!isRetryableGeminiError(err) || attempt >= delays.length) {
-        if (
-          fallbackModel &&
-          fallbackModel !== params.model &&
-          isRateLimitOrBusyError(err)
-        ) {
+        if (fallbackModel && fallbackModel !== params.model && isRateLimitOrBusyError(err)) {
           markModelCooldown(params.model);
           options?.onFallback?.(fallbackModel);
-          return runWithShortRetry(
-            ai,
-            buildFallbackParams(params, fallbackModel),
-            options?.onRetry
-          );
+          return runWithShortRetry(ai, buildFallbackParams(params, fallbackModel), options?.onRetry);
         }
         throw err;
       }
@@ -234,7 +224,6 @@ export async function generateContentWithRetry(
       await sleepMs(delayMs);
     }
   }
-
   throw lastError;
 }
 

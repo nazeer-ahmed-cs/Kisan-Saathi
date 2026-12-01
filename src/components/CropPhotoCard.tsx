@@ -14,7 +14,8 @@ interface CropPhotoCardProps {
   disabled?: boolean;
 }
 
-const MAX_DIMENSION = 1280;
+const MAX_DIMENSION = 1024;
+const JPEG_QUALITY = 0.8;
 
 async function resizeImageFile(file: File): Promise<UploadedCropImage> {
   return new Promise((resolve, reject) => {
@@ -50,7 +51,7 @@ async function resizeImageFile(file: File): Promise<UploadedCropImage> {
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
         const base64 = compressedDataUrl.split(',')[1] || '';
         resolve({
           base64,

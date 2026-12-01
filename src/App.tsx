@@ -169,7 +169,7 @@ setAuthError(
     if (!canSubmit) return;
 
     setIsDiagnosing(true);
-    setDiagnoseStatus(null);
+    setDiagnoseStatus({ en: 'Listening...', ur: 'سن رہا ہوں...' });
     setDiagnoseError(null);
     setDiagnosis(null);
     setIsSaved(false);
@@ -199,7 +199,7 @@ setAuthError(
     const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
     try {
-      const delays = [1000, 2000];
+      const delays = [1000];
       let resolvedData: DiagnosisResponse | null = null;
 
       for (let attempt = 0; attempt <= delays.length; attempt++) {
@@ -579,28 +579,28 @@ setAuthError(
                     className="w-full min-h-[72px] px-6 py-3.5 rounded-2xl bg-[#157A3D] hover:bg-[#106130] disabled:bg-[#B8C4B5] text-white flex items-center justify-center gap-3 shadow-sm active:scale-[0.99] transition-all"
                   >
                     {isDiagnosing ? (
-                      <>
-                        <Loader2 className="w-6 h-6 animate-spin shrink-0" />
-                        <span className="text-center">
-                          {showUr && (
-                            <span className="block text-base sm:text-lg font-bold">
-                              {diagnoseStatus?.ur ||
-                                'آپ کے سوال اور تصویر کا جائزہ لیا جا رہا ہے...'}
-                            </span>
-                          )}
-                          {showEn && (
-                            <span
-                              className={`block ${
-                                showUr
-                                  ? 'text-xs sm:text-sm text-white/90'
-                                  : 'text-base sm:text-lg font-bold'
-                              }`}
-                            >
-                              {diagnoseStatus?.en || 'Analyzing your question and crop photo...'}
-                            </span>
-                          )}
+                      <span className="w-full max-w-md text-start space-y-1.5">
+                        <span className="flex items-center gap-2 justify-center mb-1">
+                          <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                          <span className="text-sm sm:text-base font-bold">{t('تشخیص جاری ہے', 'Diagnosing...')}</span>
                         </span>
-                      </>
+                        {[
+                          { en: 'Listening...', ur: 'سن رہا ہوں...' },
+                          { en: 'Analyzing photo...', ur: 'تصویر کا جائزہ...' },
+                          { en: 'Checking weather...', ur: 'موسم چیک...' },
+                          { en: 'Writing advice...', ur: 'مشورہ لکھا جا رہا ہے...' },
+                        ].map((step, i) => {
+                          const active = (diagnoseStatus?.en || '').toLowerCase().includes(step.en.split(' ')[0].toLowerCase());
+                          const doneIdx = ['listen','analyz','check','writ'].findIndex(k => (diagnoseStatus?.en||'').toLowerCase().includes(k));
+                          const isDone = doneIdx > i;
+                          return (
+                            <span key={step.en} className={`flex items-center gap-2 text-xs sm:text-sm ${active ? 'text-white font-bold' : isDone ? 'text-white/90' : 'text-white/65'}`}>
+                              <span className={`w-4 h-4 rounded-full border flex items-center justify-center text-[10px] ${isDone ? 'bg-white text-[#157A3D] border-white' : active ? 'border-white' : 'border-white/50'}`}>{isDone ? '✓' : i + 1}</span>
+                              <span>{t(step.ur, step.en)}</span>
+                            </span>
+                          );
+                        })}
+                      </span>
                     ) : (
                       <>
                         <Send className="w-5 h-5 shrink-0" />

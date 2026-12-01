@@ -550,8 +550,8 @@ export function DiagnosisResultCard({
                         </span>
                       )}
                     </div>
-                    <span dir="ltr" className="text-xs font-semibold text-[#4A594E] tabular-nums">
-                      {step.duration_ms} ms
+                    <span dir="ltr" className={`text-xs font-semibold tabular-nums ${step.duration_ms > 4000 ? 'text-[#B45309]' : 'text-[#4A594E]'}`}>
+                      {step.duration_ms} ms{step.duration_ms > 4000 ? ' • slow' : ''}
                     </span>
                   </div>
                   <p className="text-xs text-[#4A594E]">
