@@ -18,6 +18,7 @@ export interface CropDoctorDiagnosis {
   symptoms_seen: string[];
   recommended_actions: string[];
   needs_expert: boolean;
+  supported?: boolean;
   fallbackUsed?: boolean;
 }
 
@@ -47,6 +48,7 @@ export interface DiagnosisResponse {
   totalDurationMs: number;
   cropDoctorResult: CropDoctorDiagnosis | null;
   cropDoctorFallbackUsed?: boolean;
+  cropUnsupported?: boolean;
   cached?: boolean;
 }
 

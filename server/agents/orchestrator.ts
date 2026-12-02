@@ -48,6 +48,7 @@ export interface OrchestratedDiagnosisResponse {
   totalDurationMs: number;
   cropDoctorResult: CropDoctorResult | null;
   cropDoctorFallbackUsed: boolean;
+  cropUnsupported: boolean;
   fieldConditionsResult: FieldConditionsResult | null;
   marketResult: MarketAgentResult | null;
   cached?: boolean;
@@ -328,9 +329,78 @@ export async function runKisanOrchestrator(params: {
     return `${text.trim()} ${language === 'ur' ? officerSentenceUrdu : officerSentenceEnglish}`;
   };
 
-  const finalReplyUrdu = withOfficerAdvice(checked.finalReplyUrdu, 'ur');
-  const finalReplyEnglish = withOfficerAdvice(checked.finalReplyEnglish, 'en');
-  const correctedReply = withOfficerAdvice(checked.corrected_reply, 'ur');
+  const isCropUnsupported = Boolean(cropDoctorResult && !cropDoctorResult.supported);
+
+  const unsupportedWhatIsWrongUrdu =
+    'کسان ساتھی فی الحال صرف گندم، کپاس، دھان اور آم کی فصلوں کی تشخیص کرتا ہے۔ آپ کی بھیجی گئی تصویر یا سوال سے ان چاروں فصلوں میں سے کوئی واضح نہیں ہو سکی۔';
+  const unsupportedWhatToDoUrdu =
+    'اگر آپ کی فصل گندم، کپاس، دھان یا آم ہے تو دن کی روشنی میں متاثرہ پتے کے قریب سے صاف تصویر دوبارہ لیں، اور مقامی محکمہ زراعت کے آفیسر سے مشورہ ضرور کریں۔';
+  const unsupportedWhenToDoUrdu =
+    'آج دن کی روشن دھوپ میں دوبارہ تصویر لیں اور جلد مقامی زرعی آفیسر کو دکھائیں۔';
+  const unsupportedFinalUrdu = `${unsupportedWhatIsWrongUrdu} ${unsupportedWhatToDoUrdu}`;
+
+  const unsupportedWhatIsWrongEnglish =
+    'Kisan Saathi currently supports Wheat, Cotton, Rice, and Mango only, and could not recognize one of these crops clearly.';
+  const unsupportedWhatToDoEnglish =
+    'Retake the photo in bright daylight close to the affected leaf if checking one of these four crops, and consult your local agriculture officer.';
+  const unsupportedWhenToDoEnglish =
+    'Retake the photo in daylight today or visit your local agriculture officer soon.';
+  const unsupportedFinalEnglish = `${unsupportedWhatIsWrongEnglish} ${unsupportedWhatToDoEnglish}`;
+
+  const hasAllUrduUnsupportedPoints = (text: string) =>
+    text.includes('گندم') &&
+    text.includes('کپاس') &&
+    text.includes('دھان') &&
+    text.includes('آم') &&
+    (text.includes('روشنی') || text.includes('پتے')) &&
+    (text.includes('زراعت') || text.includes('آفیسر'));
+
+  const hasAllEnglishUnsupportedPoints = (text: string) =>
+    /wheat/i.test(text) &&
+    /cotton/i.test(text) &&
+    /rice/i.test(text) &&
+    /mango/i.test(text) &&
+    /daylight|leaf/i.test(text) &&
+    /agriculture officer/i.test(text);
+
+  const rawUrduFinal = checked.approved ? checked.finalReplyUrdu : checked.corrected_reply;
+  const finalReplyUrdu = isCropUnsupported
+    ? hasAllUrduUnsupportedPoints(rawUrduFinal)
+      ? rawUrduFinal
+      : unsupportedFinalUrdu
+    : withOfficerAdvice(checked.finalReplyUrdu, 'ur');
+
+  const finalReplyEnglish = isCropUnsupported
+    ? hasAllEnglishUnsupportedPoints(checked.finalReplyEnglish)
+      ? checked.finalReplyEnglish
+      : unsupportedFinalEnglish
+    : withOfficerAdvice(checked.finalReplyEnglish, 'en');
+
+  const correctedReply = isCropUnsupported
+    ? hasAllUrduUnsupportedPoints(checked.corrected_reply)
+      ? checked.corrected_reply
+      : unsupportedFinalUrdu
+    : withOfficerAdvice(checked.corrected_reply, 'ur');
+
+  const whatIsWrongUrdu =
+    isCropUnsupported && !checked.whatIsWrongUrdu.includes('گندم')
+      ? unsupportedWhatIsWrongUrdu
+      : checked.whatIsWrongUrdu;
+  const whatToDoUrdu =
+    isCropUnsupported && !(checked.whatToDoUrdu.includes('روشنی') || checked.whatToDoUrdu.includes('پتے'))
+      ? unsupportedWhatToDoUrdu
+      : checked.whatToDoUrdu;
+  const whenToDoUrdu = isCropUnsupported ? unsupportedWhenToDoUrdu : checked.whenToDoUrdu;
+
+  const whatIsWrongEnglish =
+    isCropUnsupported && !/wheat/i.test(checked.whatIsWrongEnglish)
+      ? unsupportedWhatIsWrongEnglish
+      : checked.whatIsWrongEnglish;
+  const whatToDoEnglish =
+    isCropUnsupported && !/daylight|leaf/i.test(checked.whatToDoEnglish)
+      ? unsupportedWhatToDoEnglish
+      : checked.whatToDoEnglish;
+  const whenToDoEnglish = isCropUnsupported ? unsupportedWhenToDoEnglish : checked.whenToDoEnglish;
 
   const derivedCrop =
     cropDoctorResult?.crop ??
@@ -365,13 +435,13 @@ export async function runKisanOrchestrator(params: {
         ? derivedActions
         : ['Consult your local agriculture officer for field guidance.'],
     needs_expert: cropDoctorResult?.needs_expert ?? true,
-    whatIsWrongUrdu: checked.whatIsWrongUrdu,
-    whatToDoUrdu: checked.whatToDoUrdu,
-    whenToDoUrdu: checked.whenToDoUrdu,
+    whatIsWrongUrdu,
+    whatToDoUrdu,
+    whenToDoUrdu,
     finalReplyUrdu,
-    whatIsWrongEnglish: checked.whatIsWrongEnglish,
-    whatToDoEnglish: checked.whatToDoEnglish,
-    whenToDoEnglish: checked.whenToDoEnglish,
+    whatIsWrongEnglish,
+    whatToDoEnglish,
+    whenToDoEnglish,
     finalReplyEnglish,
     checkerApproved: checked.approved,
     checkerRewritten: checked.rewritten,
@@ -382,6 +452,7 @@ export async function runKisanOrchestrator(params: {
     totalDurationMs: Date.now() - pipelineStart,
     cropDoctorResult,
     cropDoctorFallbackUsed: cropDoctorResult?.fallbackUsed ?? false,
+    cropUnsupported: isCropUnsupported,
     fieldConditionsResult,
     marketResult,
     cached: false,

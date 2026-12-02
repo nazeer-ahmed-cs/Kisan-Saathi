@@ -39,6 +39,10 @@ const CROP_PAIRS: Record<string, [string, string]> = {
   'Market Rates': ['منڈی ریٹ', 'Market Rates'],
   'Field Weather': ['موسم و کھیت', 'Field Weather'],
   'General Advisory': ['عمومی مشورہ', 'General Advisory'],
+  'Outside Supported Crops': ['معاون فصلوں سے باہر', 'Outside Supported Crops'],
+  'Unsupported Crop': ['غیر معاون فصل', 'Outside Supported Crops'],
+  'Unsupported/Unknown': ['فصل واضح نہیں', 'Outside Supported Crops'],
+  Unknown: ['فصل واضح نہیں', 'Crop Not Recognized'],
 };
 
 function formatDateLocale(ms: number): string {

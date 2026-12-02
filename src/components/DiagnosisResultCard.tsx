@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookmarkCheck,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -11,6 +12,7 @@ import {
   MessageSquare,
   ShieldAlert,
   ShieldCheck,
+  Sprout,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -43,7 +45,28 @@ const CROP_PAIRS: Record<string, [string, string]> = {
   'Market Rates': ['منڈی ریٹ', 'Market Rates'],
   'Field Weather': ['موسم اور کھیت', 'Field Weather'],
   'General Advisory': ['عمومی زرعی مشورہ', 'General Advisory'],
+  'Outside Supported Crops': ['معاون فصلوں سے باہر', 'Outside Supported Crops'],
+  'Unsupported Crop': ['غیر معاون فصل', 'Outside Supported Crops'],
+  'Unsupported/Unknown': ['فصل واضح نہیں', 'Outside Supported Crops'],
+  Unknown: ['فصل واضح نہیں', 'Crop Not Recognized'],
 };
+
+const SUPPORTED_CROP_SET = new Set(['Wheat', 'Cotton', 'Rice', 'Mango']);
+const GENERIC_UNSUPPORTED_NAMES = new Set([
+  'unknown',
+  'unsupported',
+  'unsupported crop',
+  'unsupported/unknown',
+  'outside supported crops',
+]);
+
+function isUnsupportedOrUnknownCrop(diagnosis: DiagnosisResponse): boolean {
+  if (diagnosis.cropUnsupported) return true;
+  const cropDoc = diagnosis.cropDoctorResult;
+  if (!cropDoc) return false;
+  if (cropDoc.supported === false) return true;
+  return !SUPPORTED_CROP_SET.has(cropDoc.crop);
+}
 
 const AGENT_PAIRS: Record<string, [string, string]> = {
   transcriber: ['آواز مترجم', 'Transcriber'],
@@ -181,10 +204,23 @@ export function DiagnosisResultCard({
   };
 
   const cropDoc = diagnosis.cropDoctorResult;
+  const unsupportedCrop = isUnsupportedOrUnknownCrop(diagnosis);
   const conf = cropDoc ? getConfidenceMeta(cropDoc.confidence, cropDoc.needs_expert, lang) : null;
   const ConfIcon = conf?.icon;
   const cropPair = CROP_PAIRS[diagnosis.crop];
-  const cropDisplay = cropPair ? t(cropPair[0], cropPair[1]) : diagnosis.crop;
+  const specificUnsupportedName =
+    unsupportedCrop &&
+    diagnosis.crop &&
+    !GENERIC_UNSUPPORTED_NAMES.has(diagnosis.crop.trim().toLowerCase())
+      ? diagnosis.crop
+      : null;
+  const cropDisplay = unsupportedCrop
+    ? specificUnsupportedName
+      ? `${t('معاون فصلوں سے باہر', 'Outside Supported Crops')} (${specificUnsupportedName})`
+      : t('فصل واضح نہیں ہو سکی', 'Crop Not Recognized')
+    : cropPair
+      ? t(cropPair[0], cropPair[1])
+      : diagnosis.crop;
 
   return (
     <section
@@ -199,7 +235,7 @@ export function DiagnosisResultCard({
           </h2>
           <div className="flex flex-wrap items-center gap-2 text-sm text-[#4A594E] mt-0.5">
             <span className="font-bold text-[#142017]">{cropDisplay}</span>
-            {cropDoc && (
+            {cropDoc && !unsupportedCrop && (
               <>
                 <span aria-hidden="true">·</span>
                 <span>{t(TYPE_PAIRS[cropDoc.type][0], TYPE_PAIRS[cropDoc.type][1])}</span>
@@ -294,6 +330,78 @@ export function DiagnosisResultCard({
         <p className="text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-4 py-2.5">
           {ttsError}
         </p>
+      )}
+
+      {/* Clear Card for Unsupported or Unknown Crop */}
+      {unsupportedCrop && (
+        <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 sm:p-5 space-y-3.5 text-[#78350F]">
+          <div className="flex items-start gap-3">
+            <Sprout className="w-6 h-6 text-[#B45309] shrink-0 mt-0.5" />
+            <div className="space-y-1 min-w-0">
+              <h3 className="text-base sm:text-lg font-bold text-[#78350F]">
+                {t(
+                  'فصل کی شناخت نہیں ہو سکی یا معاون فصلوں سے باہر ہے',
+                  'Crop Outside Supported List or Photo Unclear'
+                )}
+              </h3>
+              {specificUnsupportedName && (
+                <p className="text-xs font-semibold text-[#92400E]">
+                  {t('پہچانی گئی فصل', 'Detected', ' / ')}: {specificUnsupportedName}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <ul className="space-y-2.5 text-sm leading-relaxed">
+            <li className="flex items-start gap-2.5">
+              <Sprout className="w-4 h-4 text-[#B45309] shrink-0 mt-1" />
+              <div className="space-y-0.5 min-w-0">
+                {showUr && (
+                  <p dir="rtl" lang="ur" className="font-urdu text-right font-medium text-[#142017]">
+                    کسان ساتھی فی الحال صرف <strong>گندم، کپاس، دھان اور آم</strong> کی فصلوں کی تشخیص کرتا ہے۔
+                  </p>
+                )}
+                {showEn && (
+                  <p dir="ltr" className="text-start text-[#78350F]">
+                    Kisan Saathi currently supports <strong>Wheat, Cotton, Rice, and Mango</strong> only.
+                  </p>
+                )}
+              </div>
+            </li>
+
+            <li className="flex items-start gap-2.5">
+              <Camera className="w-4 h-4 text-[#B45309] shrink-0 mt-1" />
+              <div className="space-y-0.5 min-w-0">
+                {showUr && (
+                  <p dir="rtl" lang="ur" className="font-urdu text-right font-medium text-[#142017]">
+                    اگر آپ کی فصل ان میں سے ہے تو دن کی روشنی میں متاثرہ پتے کے بالکل قریب سے صاف تصویر دوبارہ لیں۔
+                  </p>
+                )}
+                {showEn && (
+                  <p dir="ltr" className="text-start text-[#78350F]">
+                    If checking one of these crops, retake the photo in bright daylight close to the affected leaf.
+                  </p>
+                )}
+              </div>
+            </li>
+
+            <li className="flex items-start gap-2.5">
+              <ShieldAlert className="w-4 h-4 text-[#B45309] shrink-0 mt-1" />
+              <div className="space-y-0.5 min-w-0">
+                {showUr && (
+                  <p dir="rtl" lang="ur" className="font-urdu text-right font-medium text-[#142017]">
+                    درست جانچ اور محفوظ علاج کے لیے اپنے مقامی محکمہ زراعت کے آفیسر سے مشورہ ضرور کریں۔
+                  </p>
+                )}
+                {showEn && (
+                  <p dir="ltr" className="text-start text-[#78350F]">
+                    For accurate inspection and safe treatment guidance, please consult your local agriculture officer.
+                  </p>
+                )}
+              </div>
+            </li>
+          </ul>
+        </div>
       )}
 
       {/* Final Checked Advice (Urdu &/or English per selected language mode) */}
@@ -426,7 +534,7 @@ export function DiagnosisResultCard({
             </div>
           )}
 
-          {cropDoc.needs_expert && (
+          {cropDoc.needs_expert && !unsupportedCrop && (
             <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 flex items-start gap-3 text-sm text-[#78350F] leading-relaxed">
               <ShieldAlert className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
               <div className="space-y-1">

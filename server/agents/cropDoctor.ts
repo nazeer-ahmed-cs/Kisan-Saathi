@@ -33,6 +33,7 @@ export interface CropDoctorResult {
   symptoms_seen: string[];
   recommended_actions: string[];
   needs_expert: boolean;
+  supported: boolean;
   fallbackUsed: boolean;
 }
 
@@ -71,16 +72,31 @@ STRICT RULES:
 7. Set "needs_expert": true whenever confidence < 0.6, the photo is unclear, symptoms are ambiguous, or the crop is not Wheat, Cotton, Rice, or Mango.`;
 
 function normalizeSupportedCrop(rawCrop: unknown): { crop: string; supported: boolean } {
-  if (typeof rawCrop !== 'string') return { crop: 'Unknown', supported: false };
-  const lower = rawCrop.trim().toLowerCase();
+  if (typeof rawCrop !== 'string') return { crop: 'Outside Supported Crops', supported: false };
+  const trimmed = rawCrop.trim();
+  const lower = trimmed.toLowerCase();
   if (lower.includes('wheat') || lower.includes('gandum')) return { crop: 'Wheat', supported: true };
   if (lower.includes('cotton') || lower.includes('kapas')) return { crop: 'Cotton', supported: true };
   if (lower.includes('rice') || lower.includes('paddy') || lower.includes('chawal')) {
     return { crop: 'Rice', supported: true };
   }
   if (lower.includes('mango') || lower.includes('aam')) return { crop: 'Mango', supported: true };
+
+  if (
+    !trimmed ||
+    lower === 'unknown' ||
+    lower === 'unsupported' ||
+    lower === 'unsupported crop' ||
+    lower === 'unsupported/unknown' ||
+    lower === 'other' ||
+    lower === 'none' ||
+    lower === 'n/a'
+  ) {
+    return { crop: 'Outside Supported Crops', supported: false };
+  }
+
   return {
-    crop: rawCrop.trim().slice(0, 80) || 'Unsupported Crop',
+    crop: trimmed.slice(0, 80),
     supported: false,
   };
 }
@@ -261,22 +277,35 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
         .slice(0, 8)
     : [];
 
-  const hasOfficerReminder = recommended_actions.some((step) =>
-    step.toLowerCase().includes('agriculture officer') ||
-    step.toLowerCase().includes('extension officer')
+  const hasOfficerReminder = recommended_actions.some(
+    (step) =>
+      step.toLowerCase().includes('agriculture officer') ||
+      step.toLowerCase().includes('extension officer')
   );
+  if (!supported) {
+    const hasRetakeTip = recommended_actions.some(
+      (step) =>
+        step.toLowerCase().includes('daylight') || step.toLowerCase().includes('affected leaf')
+    );
+    if (!hasRetakeTip) {
+      recommended_actions.unshift(
+        'If your crop is Wheat, Cotton, Rice, or Mango, retake a sharp photo in daylight close to the affected leaf.'
+      );
+    }
+  }
   if (!hasOfficerReminder) {
     recommended_actions.push(
-      'Confirm the exact treatment product and safe dosage with your local agriculture officer before applying anything.'
+      'Consult your local agriculture officer for field inspection and exact treatment guidance.'
     );
   }
 
-  const problemText =
-    typeof parsed.problem === 'string' && parsed.problem.trim()
+  const problemText = !supported
+    ? `Kisan Saathi currently supports Wheat, Cotton, Rice, and Mango only${
+        crop !== 'Outside Supported Crops' ? ` (${crop} detected)` : ''
+      }. If you are checking one of those crops, retake the photo in daylight close to the affected leaf or consult a local agriculture officer.`
+    : typeof parsed.problem === 'string' && parsed.problem.trim()
       ? parsed.problem.trim().slice(0, 2000)
-      : !supported
-        ? `Currently only Wheat, Cotton, Rice, and Mango are supported (${crop} detected). Please consult a local agriculture officer.`
-        : 'The crop photo or description is unclear. Please consult a local agriculture officer for an in-field inspection.';
+      : 'The crop photo or description is unclear. Please retake the photo in daylight close to the affected leaf and consult a local agriculture officer.';
 
   return {
     question:
@@ -290,9 +319,10 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
     symptoms_seen:
       symptoms_seen.length > 0
         ? symptoms_seen
-        : ['Unable to confirm clear symptoms from the submitted input.'],
-    recommended_actions,
+        : ['Unable to confirm symptoms of Wheat, Cotton, Rice, or Mango from the submitted input.'],
+    recommended_actions: recommended_actions.slice(0, 8),
     needs_expert: needsExpert,
+    supported,
     fallbackUsed: Boolean(input.fallbackUsedRef?.value),
   };
 }
