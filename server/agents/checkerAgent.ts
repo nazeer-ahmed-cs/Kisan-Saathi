@@ -30,6 +30,7 @@ Check strictly for:
 1. CONTRADICTIONS: Spraying advised when rain chance >=40% or wind >=18 km/h, irrigation during rain, or contradicting specialist data.
 2. UNSAFE ADVICE/DOSAGES: Any pesticide/chemical dosage, dilution, ml, gram, liter, kg/acre, spoonful, or chemical advice without telling farmer to confirm exact product/dose with local agriculture officer.
 3. OVERCONFIDENCE: Sounds certain when cropDoctor needs_expert is true or confidence < 0.6, or invents facts/prices.
+4. WEATHER UNAVAILABLE: If weatherUnavailable=true (or fieldConditions.available=false), the reply must say weather is unavailable right now and must NOT give spray timing or irrigation timing advice.
 
 If any issue: approved=false, list issues, and provide corrected_reply as a safe short-sentence simple Urdu reply (covering what is wrong, what to do, when) that fixes all issues.
 If no issues: approved=true, issues=[], corrected_reply should be the original final Urdu reply unchanged.`;
@@ -39,6 +40,7 @@ export async function runCheckerAgent(params: {
   draft: AdvisorDraft;
   cropDoctor: CropDoctorResult | null;
   fieldConditions: FieldConditionsResult | null;
+  weatherUnavailable?: boolean;
   market: MarketAgentResult | null;
   retryOptions?: RetryOptions;
 }): Promise<CheckerResult> {
@@ -48,6 +50,7 @@ export async function runCheckerAgent(params: {
     advisorDraft: params.draft,
     cropDoctor: params.cropDoctor,
     fieldConditions: params.fieldConditions,
+    weatherUnavailable: Boolean(params.weatherUnavailable || (params.fieldConditions && !params.fieldConditions.available)),
     marketAgent: params.market,
   };
 

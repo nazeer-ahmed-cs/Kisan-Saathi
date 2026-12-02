@@ -217,13 +217,17 @@ export async function runKisanOrchestrator(params: {
           agent: 'fieldConditions',
           model_used: 'none',
           input_summary: `Location: ${res.locationLabel}`,
-          output_summary: day0 ? `${day0.tempMinC}-${day0.tempMaxC}°C, ${day0.rainChancePct}% rain, ${day0.windKmh} km/h wind` : '3-day forecast fetched',
+          output_summary: !res.available
+            ? 'Weather unavailable right now'
+            : day0
+              ? `${day0.tempMinC}-${day0.tempMaxC}°C, ${day0.rainChancePct}% rain, ${day0.windKmh} km/h wind${res.stale ? ' (cached fallback)' : ''}`
+              : '3-day forecast fetched',
           duration_ms: Date.now() - t0,
-          fallback_used: false,
+          fallback_used: !res.available || Boolean(res.stale),
         });
         return res;
       } catch {
-        recordStep({ agent: 'fieldConditions', model_used: 'none', input_summary: 'Weather', output_summary: 'Unavailable', duration_ms: Date.now() - t0, fallback_used: true });
+        recordStep({ agent: 'fieldConditions', model_used: 'none', input_summary: 'Weather', output_summary: 'Weather unavailable right now', duration_ms: Date.now() - t0, fallback_used: true });
         return null;
       }
     })(),
@@ -248,6 +252,10 @@ export async function runKisanOrchestrator(params: {
     })(),
   ]);
 
+  const weatherUnavailable = Boolean(
+    routing.needs_weather && (!fieldConditionsResult || !fieldConditionsResult.available)
+  );
+
   // Step 4: Advisor merges specialist outputs into short-sentence simple Urdu & English
   params.onStatus?.('Writing advice...', 'مشورہ لکھا جا رہا ہے...');
   const advisorStart = Date.now();
@@ -258,33 +266,40 @@ export async function runKisanOrchestrator(params: {
       question: transcribedQuestion,
       cropDoctor: cropDoctorResult,
       fieldConditions: fieldConditionsResult,
+      weatherUnavailable,
       market: marketResult,
       retryOptions: retryOptionsFor('advisor'),
     }), 'ADVISOR');
   } catch {
+    const weatherNoteUr = weatherUnavailable
+      ? ' اس وقت موسم کی معلومات دستیاب نہیں ہیں، اس لیے سپرے یا آبپاشی کے وقت کا مشورہ نہیں دیا جا سکتا۔'
+      : '';
+    const weatherNoteEn = weatherUnavailable
+      ? ' Weather data is unavailable right now, so spray or irrigation timing advice cannot be provided.'
+      : '';
     draft = {
-      whatIsWrongUrdu: cropDoctorResult?.problem || 'مزید جانچ درکار ہے۔',
+      whatIsWrongUrdu: cropDoctorResult?.problem || (weatherUnavailable ? 'اس وقت موسم کی معلومات دستیاب نہیں ہیں۔' : 'مزید جانچ درکار ہے۔'),
       whatToDoUrdu: 'مقامی زرعی ماہر سے مشورہ کریں۔',
-      whenToDoUrdu: 'آج ہی۔',
-      finalReplyUrdu: `${cropDoctorResult?.problem || 'مسئلہ واضح نہیں۔'} مقامی زرعی ماہر سے مشورہ کریں۔`,
-      whatIsWrongEnglish: cropDoctorResult?.problem || 'Further inspection needed.',
+      whenToDoUrdu: weatherUnavailable ? 'اس وقت موسم کی معلومات دستیاب نہیں ہیں۔' : 'آج ہی۔',
+      finalReplyUrdu: `${cropDoctorResult?.problem || 'مسئلہ واضح نہیں۔'} مقامی زرعی ماہر سے مشورہ کریں۔${weatherNoteUr}`,
+      whatIsWrongEnglish: cropDoctorResult?.problem || (weatherUnavailable ? 'Weather data is unavailable right now.' : 'Further inspection needed.'),
       whatToDoEnglish: 'Consult a local agriculture officer.',
-      whenToDoEnglish: 'Today.',
-      finalReplyEnglish: `${cropDoctorResult?.problem || 'Issue unclear.'} Consult a local agriculture officer.`,
+      whenToDoEnglish: weatherUnavailable ? 'Weather data unavailable right now; check local conditions before scheduling spray or irrigation.' : 'Today.',
+      finalReplyEnglish: `${cropDoctorResult?.problem || 'Issue unclear.'} Consult a local agriculture officer.${weatherNoteEn}`,
     };
   }
   recordStep({
     agent: 'advisor',
     model_used: fallbackFlags.advisor ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen',
-    input_summary: `Merged outputs from [${selectedAgents.join(', ')}]`,
+    input_summary: `Merged outputs from [${selectedAgents.join(', ')}]${weatherUnavailable ? ' (weather unavailable)' : ''}`,
     output_summary: `Drafted bilingual reply (${draft.finalReplyUrdu.length} chars Urdu, ${draft.finalReplyEnglish.length} chars EN)`,
     duration_ms: Date.now() - advisorStart,
     fallback_used: Boolean(fallbackFlags.advisor),
   });
 
   // Step 5: Checker (Flash Lite) - skip when high confidence and no weather conflict
-  const rainConflict = Boolean(fieldConditionsResult?.days?.[0] && (fieldConditionsResult.days[0].rainChancePct >= 40 || fieldConditionsResult.days[0].windKmh >= 18));
-  const canSkipChecker = Boolean(cropDoctorResult && cropDoctorResult.confidence > 0.8 && !rainConflict);
+  const rainConflict = Boolean(fieldConditionsResult?.available && fieldConditionsResult?.days?.[0] && (fieldConditionsResult.days[0].rainChancePct >= 40 || fieldConditionsResult.days[0].windKmh >= 18));
+  const canSkipChecker = Boolean(!weatherUnavailable && cropDoctorResult && cropDoctorResult.confidence > 0.8 && !rainConflict);
   const checkerStart = Date.now();
   let checked: Awaited<ReturnType<typeof runCheckerAgent>>;
   if (canSkipChecker) {
@@ -297,6 +312,7 @@ export async function runKisanOrchestrator(params: {
         draft,
         cropDoctor: cropDoctorResult,
         fieldConditions: fieldConditionsResult,
+        weatherUnavailable,
         market: marketResult,
         retryOptions: retryOptionsFor('checker'),
       }), 'CHECKER');
@@ -458,6 +474,8 @@ export async function runKisanOrchestrator(params: {
     cached: false,
   };
 
-  diagnoseCache.set(cacheKey, finalResult);
+  if (!weatherUnavailable) {
+    diagnoseCache.set(cacheKey, finalResult);
+  }
   return finalResult;
 }

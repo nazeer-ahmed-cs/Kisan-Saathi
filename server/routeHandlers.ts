@@ -336,16 +336,28 @@ export async function handleFieldConditions(
     });
     console.info('[api/field-conditions] completed', {
       durationMs: Date.now() - startedAt,
+      available: result.available,
       cached: Boolean(result.cached),
+      stale: Boolean(result.stale),
     });
     sendJson(res, 200, result);
   } catch (error) {
-    console.error('[api/field-conditions] failed', {
+    console.error('[api/field-conditions] unexpected error', {
       durationMs: Date.now() - startedAt,
       error: error instanceof Error ? error.message : String(error),
     });
-    sendJson(res, 502, {
-      error: 'Could not load field weather conditions. Please try again.',
+    sendJson(res, 200, {
+      available: false,
+      locationLabel: 'Sukkur, Sindh',
+      latitude: 27.71,
+      longitude: 68.86,
+      isDefaultLocation: true,
+      days: [],
+      advisory: 'Weather unavailable right now.',
+      advisoryUrdu: 'اس وقت موسم کی معلومات دستیاب نہیں ہیں۔',
+      fetchedAt: new Date().toISOString(),
+      cached: false,
+      stale: false,
     });
   }
 }
