@@ -135,6 +135,7 @@ function sleepMs(ms: number): Promise<void> {
 
 export interface RetryOptions {
   onRetry?: (attempt: number, delayMs: number, err: unknown) => void;
+  onFallback?: (fallbackModel: string) => void;
   fallbackModel?: string;
 }
 
@@ -212,6 +213,7 @@ export async function generateContentWithMeta(
   const fallbackModel = options?.fallbackModel;
 
   if (fallbackModel && fallbackModel !== params.model && isModelInCooldown(params.model)) {
+    options?.onFallback?.(fallbackModel);
     const response = await runWithFallbackRetry(
       ai,
       buildFallbackParams(params, fallbackModel),
@@ -246,6 +248,7 @@ export async function generateContentWithMeta(
           isRetryableGeminiError(err)
         ) {
           markModelCooldown(params.model);
+          options?.onFallback?.(fallbackModel);
           options?.onRetry?.(attempt + 1, 500, err);
           const response = await runWithFallbackRetry(
             ai,

@@ -1,3 +1,13 @@
-import { createApiApp } from '../server/apiApp.js';
+import type { ServerHttpRequest, ServerHttpResponse } from '../server/httpHelpers.js';
+import { handleHealth } from '../server/routeHandlers.js';
 
-export default createApiApp();
+export const config = {
+  maxDuration: 60,
+};
+
+export default async function handler(
+  req: ServerHttpRequest,
+  res: ServerHttpResponse
+): Promise<void> {
+  await handleHealth(req, res);
+}

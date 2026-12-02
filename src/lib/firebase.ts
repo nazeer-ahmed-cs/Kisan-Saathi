@@ -24,7 +24,7 @@ import {
   type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import firebaseAppletConfig from '../../firebase-applet-config.json';
 import {
   FIELD_LIMITS,
   type AgentTraceStep,
@@ -34,8 +34,38 @@ import {
   type SavedConsultation,
 } from '../types/consultation';
 
+function readEnv(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : fallback;
+}
+
+const measurementId = readEnv(
+  import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
+  firebaseAppletConfig.measurementId
+);
+
+const firebaseConfig = {
+  apiKey: readEnv(import.meta.env.VITE_FIREBASE_API_KEY, firebaseAppletConfig.apiKey),
+  authDomain: readEnv(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, firebaseAppletConfig.authDomain),
+  projectId: readEnv(import.meta.env.VITE_FIREBASE_PROJECT_ID, firebaseAppletConfig.projectId),
+  storageBucket: readEnv(
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+    firebaseAppletConfig.storageBucket
+  ),
+  messagingSenderId: readEnv(
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    firebaseAppletConfig.messagingSenderId
+  ),
+  appId: readEnv(import.meta.env.VITE_FIREBASE_APP_ID, firebaseAppletConfig.appId),
+  ...(measurementId ? { measurementId } : {}),
+};
+
+const firestoreDatabaseId = readEnv(
+  import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID,
+  firebaseAppletConfig.firestoreDatabaseId
+);
+
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
 export const auth = getAuth(app);
 
 const googleProvider = new GoogleAuthProvider();

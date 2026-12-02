@@ -96,7 +96,7 @@ export async function runKisanOrchestrator(params: {
     };
   }
 
-  const TOTAL_TIMEOUT_MS = 20000;
+  const TOTAL_TIMEOUT_MS = 50000;
   const retryOptions: RetryOptions = {
     onRetry: () => {
       params.onStatus?.(

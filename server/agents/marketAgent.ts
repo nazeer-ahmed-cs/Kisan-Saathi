@@ -5,7 +5,25 @@ import { TEN_MINUTES_MS, TtlCache } from './geminiClient.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PRICES_FILE_PATH = path.resolve(process.cwd(), 'data/prices.json');
+
+async function resolvePricesFilePath(): Promise<string> {
+  const candidates = [
+    path.resolve(process.cwd(), 'data/prices.json'),
+    path.resolve(__dirname, '../../data/prices.json'),
+    path.resolve(__dirname, '../data/prices.json'),
+    path.resolve(__dirname, '../../../data/prices.json'),
+  ];
+
+  for (const candidate of candidates) {
+    try {
+      await fs.access(candidate);
+      return candidate;
+    } catch {
+      // Try next candidate
+    }
+  }
+  return candidates[0];
+}
 
 export type PriceTrend = 'up' | 'down' | 'stable';
 
@@ -109,7 +127,8 @@ function buildTemplateMarketSummaries(
 }
 
 export async function runMarketAgent(): Promise<MarketAgentResult> {
-  const stat = await fs.stat(PRICES_FILE_PATH);
+  const pricesFilePath = await resolvePricesFilePath();
+  const stat = await fs.stat(pricesFilePath);
   const cacheKey = `prices:${stat.mtimeMs}`;
   const cachedHit = marketCache.get(cacheKey);
   if (cachedHit) {
@@ -119,7 +138,7 @@ export async function runMarketAgent(): Promise<MarketAgentResult> {
     };
   }
 
-  const rawJson = await fs.readFile(PRICES_FILE_PATH, 'utf-8');
+  const rawJson = await fs.readFile(pricesFilePath, 'utf-8');
   const parsed = JSON.parse(rawJson) as RawPricesFile;
 
   const unit = parsed.unit || '40 kg';
