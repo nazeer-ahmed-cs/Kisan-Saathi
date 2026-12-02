@@ -87,14 +87,14 @@ export function MarketPricesCard() {
   return (
     <section
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 space-y-4"
+      className="min-w-0 bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 space-y-4"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg sm:text-xl font-bold text-[#142017]">
+      <div className="flex items-start justify-between gap-3 min-w-0">
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-[#142017] break-words">
             {t('منڈی کی تازہ قیمتیں', 'Crop Market Prices')}
           </h2>
-          <p className="text-xs sm:text-sm text-[#4A594E] mt-0.5">
+          <p className="text-xs sm:text-sm text-[#4A594E] mt-0.5 break-words">
             {data
               ? t(
                   `سکھر اور پنجاب منڈی · فی ${data.unit}`,
@@ -130,7 +130,7 @@ export function MarketPricesCard() {
         </div>
       ) : data ? (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3 min-w-0">
             {data.items.map((item) => {
               const trend = getTrendBadge(item, lang);
               const TrendIcon = trend.icon;
@@ -138,30 +138,30 @@ export function MarketPricesCard() {
               return (
                 <div
                   key={item.crop}
-                  className="min-w-0 rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-3.5 flex flex-col gap-2"
+                  className="min-w-0 rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-4 flex flex-col gap-2"
                 >
-                  <h3 className="text-sm sm:text-base font-bold text-[#142017] leading-snug break-words">
+                  <h3 className="min-w-0 text-sm sm:text-base font-bold text-[#142017] leading-snug break-words">
                     {cropPair ? t(cropPair[0], cropPair[1]) : item.crop}
                   </h3>
 
                   <div dir="ltr" className="min-w-0 text-start">
-                    <span className="block text-xl sm:text-2xl font-bold text-[#142017] tabular-nums leading-tight break-words whitespace-normal [overflow-wrap:anywhere]">
-                      Rs {item.latestPricePkr.toLocaleString('en-US')}
-                    </span>
-                    <span className="block text-xs sm:text-sm font-semibold text-[#4A594E] tabular-nums">
-                      / {item.unit}
-                    </span>
+                    <p className="min-w-0 text-lg sm:text-xl font-bold text-[#142017] tabular-nums leading-tight break-words">
+                      Rs {item.latestPricePkr.toLocaleString('en-US')}{' '}
+                      <span className="text-xs sm:text-sm font-semibold text-[#4A594E]">
+                        / {item.unit}
+                      </span>
+                    </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                    <span dir="ltr" className="text-xs text-[#6E7D72] tabular-nums shrink-0">
+                  <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-0.5">
+                    <span dir="ltr" className="min-w-0 text-xs text-[#6E7D72] tabular-nums break-words">
                       {item.date}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 min-w-0 max-w-full rounded-full px-2 py-0.5 text-xs font-bold tabular-nums whitespace-normal break-words ${trend.color} bg-white/70 border border-[#E5EBE1]`}
+                      className={`inline-flex items-center gap-1 min-w-0 max-w-full rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums break-words ${trend.color} bg-white/80 border border-[#E5EBE1]`}
                     >
                       <TrendIcon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="min-w-0 break-words [overflow-wrap:anywhere]">{trend.text}</span>
+                      <span className="min-w-0 break-words">{trend.text}</span>
                     </span>
                   </div>
                 </div>

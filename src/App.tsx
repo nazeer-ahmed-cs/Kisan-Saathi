@@ -507,7 +507,7 @@ export default function App() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Primary Workspace Column */}
           <div
-            className={`lg:col-span-7 space-y-5 ${
+            className={`lg:col-span-7 min-w-0 space-y-5 ${
               activeView === 'history' ? 'hidden lg:block' : 'block'
             }`}
           >
@@ -627,7 +627,7 @@ export default function App() {
           </div>
 
           {/* Secondary Column: Field Conditions, Market Prices & Saved History */}
-          <div className="lg:col-span-5 space-y-6">
+          <div className="lg:col-span-5 min-w-0 space-y-6">
             <div
               className={
                 activeView === 'diagnose' ? 'space-y-6 block' : 'hidden lg:block lg:space-y-6'
