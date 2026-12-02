@@ -123,6 +123,7 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
 
       const decoder = new TextDecoder();
       let buffer = '';
+      let receivedAnyText = false;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -158,6 +159,7 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
               );
             }
             if (payload.text) {
+              receivedAnyText = true;
               setStreamingStatus(null);
               setMessages((prev) =>
                 prev.map((m) =>
@@ -172,12 +174,29 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
           }
         }
       }
+
+      if (!receivedAnyText) {
+        throw new Error('The advisor could not respond right now. Please try again.');
+      }
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : t('پیغام بھیجنے میں مسئلہ پیش آیا۔', 'Something went wrong sending message.');
-      setChatError(msg);
+      const rawMsg = err instanceof Error ? err.message : '';
+      const lower = rawMsg.toLowerCase();
+      const friendlyMsg =
+        lower.includes('busy') ||
+        lower.includes('quota') ||
+        lower.includes('abort') ||
+        lower.includes('timeout') ||
+        lower.includes('network') ||
+        lower.includes('failed to fetch')
+          ? t(
+              'سرور ابھی مصروف ہے یا جواب میں تاخیر ہو رہی ہے۔ براہ کرم تھوڑی دیر بعد دوبارہ کوشش کریں۔',
+              'The advisor is busy or took too long to respond. Please try again in a moment.'
+            )
+          : t(
+              'معذرت، ابھی مشیر سے جواب حاصل نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔',
+              'Sorry, we could not get a reply right now. Please try again.'
+            );
+      setChatError(friendlyMsg);
       setMessages((prev) => prev.filter((m) => !(m.id === modelMsgId && !m.text)));
     } finally {
       setStreamingStatus(null);

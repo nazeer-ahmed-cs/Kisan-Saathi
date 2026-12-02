@@ -75,11 +75,11 @@ export function hashRequestParts(parts: Array<string | number | boolean | null |
   return hash.digest('hex');
 }
 
-export function createGeminiClient(apiKey: string): GoogleGenAI {
+export function createGeminiClient(apiKey: string, timeoutMs = 15000): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
-      timeout: 25000,
+      timeout: timeoutMs,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -87,9 +87,26 @@ export function createGeminiClient(apiKey: string): GoogleGenAI {
   });
 }
 
+function getErrorTextUpper(err: unknown): string {
+  const name = err instanceof Error ? err.name : '';
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return `${name} ${msg}`.toUpperCase();
+}
+
+export function isTimeoutError(err: unknown): boolean {
+  const upper = getErrorTextUpper(err);
+  return (
+    upper.includes('TIMEOUT') ||
+    upper.includes('TIMED OUT') ||
+    upper.includes('ETIMEDOUT') ||
+    upper.includes('ABORT') ||
+    upper.includes('DEADLINE_EXCEEDED') ||
+    upper.includes('504')
+  );
+}
+
 export function isRateLimitOrBusyError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
-  const upper = msg.toUpperCase();
+  const upper = getErrorTextUpper(err);
   return (
     upper.includes('429') ||
     upper.includes('RESOURCE_EXHAUSTED') ||
@@ -98,21 +115,17 @@ export function isRateLimitOrBusyError(err: unknown): boolean {
     upper.includes('RATE_LIMIT') ||
     upper.includes('503') ||
     upper.includes('UNAVAILABLE') ||
-    upper.includes('TIMEOUT') ||
-    upper.includes('TIMED OUT') ||
-    upper.includes('DEADLINE_EXCEEDED')
+    upper.includes('OVERLOADED') ||
+    isTimeoutError(err)
   );
 }
 
 function isRetryableGeminiError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
-  const upper = msg.toUpperCase();
+  const upper = getErrorTextUpper(err);
   return (
     isRateLimitOrBusyError(err) ||
-    upper.includes('DEADLINE_EXCEEDED') ||
     upper.includes('ECONNRESET') ||
-    upper.includes('ETIMEDOUT') ||
-    upper.includes('ABORT')
+    upper.includes('FETCH FAILED')
   );
 }
 
@@ -120,27 +133,12 @@ function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label}_TIMEOUT`)), ms);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 export interface RetryOptions {
   onRetry?: (attempt: number, delayMs: number, err: unknown) => void;
-  onFallback?: (fallbackModel: string) => void;
   fallbackModel?: string;
 }
 
-const MODEL_COOLDOWN_MS = 60 * 1000;
+const MODEL_COOLDOWN_MS = 120 * 1000;
 const modelCooldownUntil = new Map<string, number>();
 
 export function isModelInCooldown(model: string): boolean {
@@ -172,50 +170,93 @@ function buildFallbackParams(
   };
 }
 
-const GEMINI_CALL_TIMEOUT_MS = 12000;
+export interface TrackedGeminiResult {
+  response: GenerateContentResponse;
+  modelUsed: string;
+  fallbackUsed: boolean;
+}
 
-async function runWithShortRetry(
+async function runWithFallbackRetry(
   ai: GoogleGenAI,
   params: GenerateContentParameters,
   onRetry?: (attempt: number, delayMs: number, err: unknown) => void
 ): Promise<GenerateContentResponse> {
-  try {
-    return await withTimeout(ai.models.generateContent(params), GEMINI_CALL_TIMEOUT_MS, 'GEMINI');
-  } catch (err) {
-    if (!isRetryableGeminiError(err)) throw err;
-    onRetry?.(1, 1000, err);
-    await sleepMs(1000);
-    return withTimeout(ai.models.generateContent(params), GEMINI_CALL_TIMEOUT_MS, 'GEMINI');
-  }
-}
-
-/**
- * Runs ai.models.generateContent with 1 retry (2 tries total), 1s backoff, and optional fallback.
- */
-export async function generateContentWithRetry(
-  ai: GoogleGenAI,
-  params: GenerateContentParameters,
-  options?: RetryOptions
-): Promise<GenerateContentResponse> {
-  const delays = [1000]; // 2 tries total
-  const fallbackModel = options?.fallbackModel;
-
-  if (fallbackModel && fallbackModel !== params.model && isModelInCooldown(params.model)) {
-    options?.onFallback?.(fallbackModel);
-    return runWithShortRetry(ai, buildFallbackParams(params, fallbackModel), options?.onRetry);
-  }
-
+  const delays = [1000, 2000]; // Up to 3 tries total on fallback model
   let lastError: unknown;
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      return await withTimeout(ai.models.generateContent(params), GEMINI_CALL_TIMEOUT_MS, 'GEMINI');
+      return await ai.models.generateContent(params);
     } catch (err) {
       lastError = err;
       if (!isRetryableGeminiError(err) || attempt >= delays.length) {
-        if (fallbackModel && fallbackModel !== params.model && isRateLimitOrBusyError(err)) {
+        throw err;
+      }
+      const delayMs = delays[attempt];
+      onRetry?.(attempt + 1, delayMs, err);
+      await sleepMs(delayMs);
+    }
+  }
+  throw lastError;
+}
+
+/**
+ * Runs ai.models.generateContent with exponential backoff (up to 3 tries) on 429/503/transient errors,
+ * falls back to a lightweight Flash model if primary quota/availability fails, and reports which model ran.
+ */
+export async function generateContentWithMeta(
+  ai: GoogleGenAI,
+  params: GenerateContentParameters,
+  options?: RetryOptions
+): Promise<TrackedGeminiResult> {
+  const delays = [1000, 2000]; // Up to 3 tries total (initial + 2 exponential backoff retries)
+  const fallbackModel = options?.fallbackModel;
+
+  if (fallbackModel && fallbackModel !== params.model && isModelInCooldown(params.model)) {
+    const response = await runWithFallbackRetry(
+      ai,
+      buildFallbackParams(params, fallbackModel),
+      options?.onRetry
+    );
+    return {
+      response,
+      modelUsed: fallbackModel,
+      fallbackUsed: true,
+    };
+  }
+
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    try {
+      const response = await ai.models.generateContent(params);
+      return {
+        response,
+        modelUsed: params.model,
+        fallbackUsed: false,
+      };
+    } catch (err) {
+      lastError = err;
+      const shouldSkipMorePrimaryRetries =
+        Boolean(fallbackModel && fallbackModel !== params.model) && isTimeoutError(err);
+
+      if (!isRetryableGeminiError(err) || attempt >= delays.length || shouldSkipMorePrimaryRetries) {
+        if (
+          fallbackModel &&
+          fallbackModel !== params.model &&
+          isRetryableGeminiError(err)
+        ) {
           markModelCooldown(params.model);
-          options?.onFallback?.(fallbackModel);
-          return runWithShortRetry(ai, buildFallbackParams(params, fallbackModel), options?.onRetry);
+          options?.onRetry?.(attempt + 1, 500, err);
+          const response = await runWithFallbackRetry(
+            ai,
+            buildFallbackParams(params, fallbackModel),
+            options?.onRetry
+          );
+          return {
+            response,
+            modelUsed: fallbackModel,
+            fallbackUsed: true,
+          };
         }
         throw err;
       }
@@ -224,7 +265,17 @@ export async function generateContentWithRetry(
       await sleepMs(delayMs);
     }
   }
+
   throw lastError;
+}
+
+export async function generateContentWithRetry(
+  ai: GoogleGenAI,
+  params: GenerateContentParameters,
+  options?: RetryOptions
+): Promise<GenerateContentResponse> {
+  const { response } = await generateContentWithMeta(ai, params, options);
+  return response;
 }
 
 export function normalizeMime(raw: unknown): string {

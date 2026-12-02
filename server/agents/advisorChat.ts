@@ -76,7 +76,7 @@ export async function streamAdvisorChatAgent(
     return;
   }
 
-  const ai = createGeminiClient(input.apiKey);
+  const ai = createGeminiClient(input.apiKey, 20000);
   const contextSuffix = normalizedContext
     ? `\n\nActive cropDoctor diagnosis context:\n${normalizedContext}`
     : '';
@@ -115,7 +115,7 @@ export async function streamAdvisorChatAgent(
       chatCache.set(cacheKey, fullText);
       return true;
     }
-    return false;
+    throw new Error('UNAVAILABLE: Empty response received from advisor stream.');
   };
 
   const delays = [1000, 2000]; // Up to 3 tries total on primary

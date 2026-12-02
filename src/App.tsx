@@ -8,7 +8,6 @@ import {
   LogOut,
   MessageSquare,
   Mic,
-  Phone,
   PlusCircle,
   Send,
   Sprout,
@@ -18,15 +17,12 @@ import { DiagnosisResultCard } from './components/DiagnosisResultCard';
 import { FieldConditionsCard } from './components/FieldConditionsCard';
 import { GeminiChatbot } from './components/GeminiChatbot';
 import { HistoryList } from './components/HistoryList';
-import { LiveVoiceAdvisor } from './components/LiveVoiceAdvisor';
 import { MarketPricesCard } from './components/MarketPricesCard';
 import { VoiceRecorderCard, type RecordedAudio } from './components/VoiceRecorderCard';
 import { useLanguage, type LanguageMode } from './lib/i18n';
 import {
   auth,
-  createPhotoThumbnail,
   deleteConsultationFromFirestore,
-  ensureAnonymousAuth,
   saveConsultationToFirestore,
   signInWithGoogle,
   signOutFarmer,
@@ -38,7 +34,7 @@ import type {
   SavedConsultation,
 } from './types/consultation';
 
-type WorkspaceView = 'diagnose' | 'chat' | 'live' | 'history';
+type WorkspaceView = 'diagnose' | 'chat' | 'history';
 
 export default function App() {
   const { lang, setLang, isRtl, showUr, showEn, t } = useLanguage();
@@ -71,29 +67,16 @@ export default function App() {
 
   const pendingSaveRef = useRef<{
     diagnosis: DiagnosisResponse;
-    meta: ConsultationInputMeta & { photoThumbnail?: string };
+    meta: ConsultationInputMeta;
   } | null>(null);
   const resultSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    let active = true;
-    const unsub = onAuthStateChanged(auth, async (currentUser) => {
-      if (!active) return;
-      if (!currentUser) {
-        try {
-          await ensureAnonymousAuth();
-          return;
-        } catch (err) {
-}
-      }
-      if (!active) return;
+    const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
     });
-    return () => {
-      active = false;
-      unsub();
-    };
+    return () => unsub();
   }, []);
 
   useEffect(() => {
@@ -111,7 +94,8 @@ export default function App() {
         setHistoryLoading(false);
       },
       (err) => {
-setHistoryLoading(false);
+        console.error('History subscription error:', err);
+        setHistoryLoading(false);
       }
     );
 
@@ -121,7 +105,7 @@ setHistoryLoading(false);
   const persistConsultation = async (
     uid: string,
     result: DiagnosisResponse,
-    meta: ConsultationInputMeta & { photoThumbnail?: string }
+    meta: ConsultationInputMeta
   ) => {
     setIsSaving(true);
     setSaveError(null);
@@ -130,8 +114,9 @@ setHistoryLoading(false);
       setIsSaved(true);
       pendingSaveRef.current = null;
     } catch (err) {
+      console.error('Save consultation error:', err);
       setSaveError(
-        t('یہ نتیجہ محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔', "Couldn't save this result. Please try again.")
+        t('مشورہ محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'Could not save consultation. Please try again.')
       );
     } finally {
       setIsSaving(false);
@@ -147,7 +132,8 @@ setHistoryLoading(false);
         await persistConsultation(signedInUser.uid, pending.diagnosis, pending.meta);
       }
     } catch (err) {
-setAuthError(
+      console.error('Sign in failed:', err);
+      setAuthError(
         t('گوگل لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'Google sign-in did not complete. Please try again.')
       );
     }
@@ -158,7 +144,8 @@ setAuthError(
     try {
       await signOutFarmer();
     } catch (err) {
-}
+      console.error('Sign out failed:', err);
+    }
   };
 
   const canSubmit =
@@ -169,20 +156,16 @@ setAuthError(
     if (!canSubmit) return;
 
     setIsDiagnosing(true);
-    setDiagnoseStatus({ en: 'Listening...', ur: 'سن رہا ہوں...' });
+    setDiagnoseStatus(null);
     setDiagnoseError(null);
     setDiagnosis(null);
     setIsSaved(false);
     setSaveError(null);
 
-    const photoThumbnail = cropImage?.previewUrl
-      ? await createPhotoThumbnail(cropImage.previewUrl).catch(() => undefined)
-      : undefined;
-    const meta: ConsultationInputMeta & { photoThumbnail?: string } = {
+    const meta: ConsultationInputMeta = {
       hasAudio: Boolean(recordedAudio),
       hasPhoto: Boolean(cropImage),
       audioDurationSec: recordedAudio?.durationSec ?? 0,
-      photoThumbnail,
     };
 
     const requestBody = JSON.stringify({
@@ -199,7 +182,7 @@ setAuthError(
     const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
     try {
-      const delays = [1000];
+      const delays = [1000, 2000];
       let resolvedData: DiagnosisResponse | null = null;
 
       for (let attempt = 0; attempt <= delays.length; attempt++) {
@@ -300,12 +283,10 @@ setAuthError(
         resultSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 100);
 
-      const activeUser = user ?? (await ensureAnonymousAuth().catch(() => null));
-      if (activeUser) {
-        await persistConsultation(activeUser.uid, resolvedData, meta);
+      if (user) {
+        await persistConsultation(user.uid, resolvedData, meta);
       } else {
         pendingSaveRef.current = { diagnosis: resolvedData, meta };
-        setSaveError(t('محفوظ کرنے کے لیے لاگ ان درکار ہے۔', 'Sign in is required to save history.'));
       }
     } catch (err) {
       setDiagnoseError(
@@ -339,7 +320,7 @@ setAuthError(
     await deleteConsultationFromFirestore(id);
   };
 
-  const desktopMainMode: 'diagnose' | 'chat' | 'live' =
+  const desktopMainMode: 'diagnose' | 'chat' =
     activeView === 'history' ? 'diagnose' : activeView;
 
   const languageOptions: { value: LanguageMode; label: string }[] = [
@@ -391,17 +372,6 @@ setAuthError(
               }`}
             >
               {t('مشیر چیٹ', 'Chat', ' / ')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('live')}
-              className={`min-h-[44px] py-1 transition-colors whitespace-nowrap shrink-0 ${
-                desktopMainMode === 'live'
-                  ? 'text-[#157A3D] underline underline-offset-8 decoration-2'
-                  : 'hover:text-[#142017]'
-              }`}
-            >
-              {t('لائیو آواز', 'Live', ' / ')}
             </button>
             <a
               href="#history-section"
@@ -530,20 +500,6 @@ setAuthError(
                 <MessageSquare className="w-4 h-4" />
                 <span>{t('چیٹ', 'Chat')}</span>
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={desktopMainMode === 'live'}
-                onClick={() => setActiveView('live')}
-                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                  desktopMainMode === 'live'
-                    ? 'bg-white text-[#142017] shadow-xs'
-                    : 'text-[#4A594E] hover:text-[#142017]'
-                }`}
-              >
-                <Phone className="w-4 h-4" />
-                <span>{t('لائیو آواز', 'Live')}</span>
-              </button>
             </div>
           </div>
         </div>
@@ -579,28 +535,28 @@ setAuthError(
                     className="w-full min-h-[72px] px-6 py-3.5 rounded-2xl bg-[#157A3D] hover:bg-[#106130] disabled:bg-[#B8C4B5] text-white flex items-center justify-center gap-3 shadow-sm active:scale-[0.99] transition-all"
                   >
                     {isDiagnosing ? (
-                      <span className="w-full max-w-md text-start space-y-1.5">
-                        <span className="flex items-center gap-2 justify-center mb-1">
-                          <Loader2 className="w-5 h-5 animate-spin shrink-0" />
-                          <span className="text-sm sm:text-base font-bold">{t('تشخیص جاری ہے', 'Diagnosing...')}</span>
-                        </span>
-                        {[
-                          { en: 'Listening...', ur: 'سن رہا ہوں...' },
-                          { en: 'Analyzing photo...', ur: 'تصویر کا جائزہ...' },
-                          { en: 'Checking weather...', ur: 'موسم چیک...' },
-                          { en: 'Writing advice...', ur: 'مشورہ لکھا جا رہا ہے...' },
-                        ].map((step, i) => {
-                          const active = (diagnoseStatus?.en || '').toLowerCase().includes(step.en.split(' ')[0].toLowerCase());
-                          const doneIdx = ['listen','analyz','check','writ'].findIndex(k => (diagnoseStatus?.en||'').toLowerCase().includes(k));
-                          const isDone = doneIdx > i;
-                          return (
-                            <span key={step.en} className={`flex items-center gap-2 text-xs sm:text-sm ${active ? 'text-white font-bold' : isDone ? 'text-white/90' : 'text-white/65'}`}>
-                              <span className={`w-4 h-4 rounded-full border flex items-center justify-center text-[10px] ${isDone ? 'bg-white text-[#157A3D] border-white' : active ? 'border-white' : 'border-white/50'}`}>{isDone ? '✓' : i + 1}</span>
-                              <span>{t(step.ur, step.en)}</span>
+                      <>
+                        <Loader2 className="w-6 h-6 animate-spin shrink-0" />
+                        <span className="text-center">
+                          {showUr && (
+                            <span className="block text-base sm:text-lg font-bold">
+                              {diagnoseStatus?.ur ||
+                                'آپ کے سوال اور تصویر کا جائزہ لیا جا رہا ہے...'}
                             </span>
-                          );
-                        })}
-                      </span>
+                          )}
+                          {showEn && (
+                            <span
+                              className={`block ${
+                                showUr
+                                  ? 'text-xs sm:text-sm text-white/90'
+                                  : 'text-base sm:text-lg font-bold'
+                              }`}
+                            >
+                              {diagnoseStatus?.en || 'Analyzing your question and crop photo...'}
+                            </span>
+                          )}
+                        </span>
+                      </>
                     ) : (
                       <>
                         <Send className="w-5 h-5 shrink-0" />
@@ -637,7 +593,7 @@ setAuthError(
                   <div ref={resultSectionRef} className="space-y-4 pt-1">
                     <DiagnosisResultCard
                       diagnosis={diagnosis}
-                      isSignedIn={Boolean(user && !user.isAnonymous)}
+                      isSignedIn={Boolean(user)}
                       isSaving={isSaving}
                       isSaved={isSaved}
                       saveError={saveError}
@@ -668,8 +624,6 @@ setAuthError(
             )}
 
             {desktopMainMode === 'chat' && <GeminiChatbot activeDiagnosis={diagnosis} />}
-
-            {desktopMainMode === 'live' && <LiveVoiceAdvisor />}
           </div>
 
           {/* Secondary Column: Field Conditions, Market Prices & Saved History */}
@@ -690,7 +644,7 @@ setAuthError(
               <HistoryList
                 items={historyItems}
                 loading={historyLoading}
-                isSignedIn={Boolean(user && !user.isAnonymous)}
+                isSignedIn={Boolean(user)}
                 onSignIn={handleSignIn}
                 onDelete={handleDeleteHistory}
               />
@@ -699,18 +653,10 @@ setAuthError(
         </div>
       </main>
 
-      <footer className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-2">
-        <div className="border-t border-[#DCE3D7] pt-4 text-[11px] sm:text-xs text-[#6E7D72] leading-relaxed space-y-1">
-          <p>{t('منڈی کی قیمتیں نمونہ ڈیٹا ہیں، براہ کرم مقامی منڈی سے تصدیق کریں۔', 'Mandi prices shown are sample data; please verify with your local mandi.')}</p>
-          <p>{t('یہ مشورہ زرعی افسر کا متبادل نہیں ہے۔', 'This advice is not a substitute for an agriculture officer.')}</p>
-          <p>{t('کسان ساتھی · حدود: AI غلطی کر سکتا ہے، دوائی کی مقدار کی تصدیق مقامی ماہر سے کریں۔', 'Kisan Saathi · Limitations: AI can make mistakes; confirm pesticide dosages with a local expert.')}</p>
-        </div>
-      </footer>
-
-      {/* Mobile Fixed Bottom Thumb-Zone Navigation (56px, 4 destinations) */}
+      {/* Mobile Fixed Bottom Thumb-Zone Navigation (56px, 3 destinations) */}
       <nav
         aria-label={t('موبائل نیویگیشن', 'Mobile Navigation')}
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-[#DCE3D7] grid grid-cols-4"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-[#DCE3D7] grid grid-cols-3"
       >
         <button
           type="button"
@@ -736,19 +682,6 @@ setAuthError(
         >
           <MessageSquare className="w-4 h-4" />
           <span>{t('چیٹ', 'Chat')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveView('live')}
-          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[10px] leading-tight font-bold transition-colors whitespace-nowrap ${
-            activeView === 'live'
-              ? 'text-[#157A3D] bg-[#EEF5EB]/60'
-              : 'text-[#4A594E] hover:text-[#142017]'
-          }`}
-        >
-          <Phone className="w-4 h-4" />
-          <span>{t('لائیو', 'Live')}</span>
         </button>
 
         <button
