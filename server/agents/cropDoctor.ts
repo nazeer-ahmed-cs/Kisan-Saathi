@@ -59,12 +59,24 @@ You ONLY diagnose problems for these 4 crops:
 
 STRICT RULES:
 1. Understand the farmer's question from their voice note (which may be in English, Urdu, or Punjabi/Sindhi accents) and/or written text, and inspect the attached crop photo if present.
-2. If the crop is NOT one of Wheat, Cotton, Rice, or Mango, OR if the photo is blurry, dark, too far away, or does not clearly show plant symptoms (and text/audio alone isn't enough to identify a clear supported crop issue):
+
+CROP IDENTIFICATION VS DIAGNOSIS (IMPORTANT):
+- First try to identify the crop. Use leaf shape, stem, tillers, field/water context, fruit, and any visible plant parts.
+  * Rice: long, narrow, grass-like leaves; often puddled or flooded field; panicles/tillers may be visible.
+  * Wheat: long, narrow leaves in a dry field; ears/awns may be visible.
+  * Cotton: broad, lobed leaves; bolls or squares may be visible.
+  * Mango: long, leathery, dark-green leaves on a tree; fruit may be visible.
+- If you can reasonably identify the crop as one of the four, set "crop" to that crop and "supported": true, EVEN IF the disease symptoms are unclear or the photo is only a close-up of leaves. Do NOT set supported=false just because the disease is uncertain.
+- If the crop is Rice, Wheat, Cotton, or Mango but the symptoms are unclear, set "type": "unknown", confidence between 0.25 and 0.5, "needs_expert": true, describe what you can see, and ask for a closer daylight photo of the affected leaf.
+- Only set "crop": "Outside Supported Crops" and "supported": false when the image is truly not a plant, is clearly a different crop, or the crop cannot be identified even with these visual cues. Then set "type": "unknown", confidence between 0.1 and 0.4, "needs_expert": true, and explain the limitation in "problem".
+- Never invent a disease you cannot see. But do not refuse to name the crop when the visual evidence is reasonably consistent with one of the four supported crops.
+2. If the crop is clearly NOT one of Wheat, Cotton, Rice, or Mango, OR the image is not a plant at all:
    - Do NOT guess.
+   - Set "crop": "Outside Supported Crops" and "supported": false.
    - Set "needs_expert": true.
    - Set "type": "unknown".
    - Set "confidence" low (between 0.1 and 0.4).
-   - Explain clearly in "problem" that either the crop is unsupported (only Wheat, Cotton, Rice, and Mango are supported) or the photo is unclear, and advise showing the field to a local agriculture officer.
+   - Explain clearly in "problem" that only Wheat, Cotton, Rice, and Mango are supported, and advise showing the field to a local agriculture officer.
 3. NEVER give pesticide dosages, dilution rates, spray volumes, or brand-specific chemical application rates (e.g., never mention ml/acre, g/L, kg/ha, spoons, or specific chemical dosages).
    - Instead, ONLY name the general category/type of treatment (for example: "fungicide treatment", "targeted insect control", "fungal blight management", "balanced nitrogen management", "field sanitation") AND explicitly instruct the farmer in "recommended_actions" to confirm the exact product and safe dosage with a local agriculture officer.
 4. Keep "confidence" as a decimal number strictly between 0 and 1 (e.g., 0.85 for 85%).
@@ -76,12 +88,21 @@ function normalizeSupportedCrop(rawCrop: unknown): { crop: string; supported: bo
   if (typeof rawCrop !== 'string') return { crop: 'Outside Supported Crops', supported: false };
   const trimmed = rawCrop.trim();
   const lower = trimmed.toLowerCase();
-  if (lower.includes('wheat') || lower.includes('gandum')) return { crop: 'Wheat', supported: true };
-  if (lower.includes('cotton') || lower.includes('kapas')) return { crop: 'Cotton', supported: true };
-  if (lower.includes('rice') || lower.includes('paddy') || lower.includes('chawal')) {
+  if (lower.includes('wheat') || lower.includes('gandum') || lower.includes('triticum') || lower.includes('گندم')) return { crop: 'Wheat', supported: true };
+  if (lower.includes('cotton') || lower.includes('kapas') || lower.includes('gossypium') || lower.includes('کپاس')) return { crop: 'Cotton', supported: true };
+  if (
+    lower.includes('rice') ||
+    lower.includes('paddy') ||
+    lower.includes('chawal') ||
+    lower.includes('dhan') ||
+    lower.includes('dhaan') ||
+    lower.includes('oryza') ||
+    lower.includes('دھان') ||
+    lower.includes('چاول')
+  ) {
     return { crop: 'Rice', supported: true };
   }
-  if (lower.includes('mango') || lower.includes('aam')) return { crop: 'Mango', supported: true };
+  if (lower.includes('mango') || lower.includes('aam') || lower.includes('mangifera') || lower.includes('آم')) return { crop: 'Mango', supported: true };
 
   if (
     !trimmed ||
