@@ -174,7 +174,7 @@ export async function runKisanOrchestrator(params: {
       transcribedQuestion,
       hasPhoto,
       retryOptions: retryOptionsFor('router'),
-    }), 3000, 'ROUTER');
+    }), 5000, 'ROUTER');
   } catch {
     routing = routeQuestionLocally(transcribedQuestion, hasPhoto);
     fallbackFlags.router = true;
@@ -210,7 +210,7 @@ export async function runKisanOrchestrator(params: {
           textQuestion: transcribedQuestion,
           retryOptions: retryOptionsFor('cropDoctor'),
           fallbackUsedRef,
-        }), hasPhoto ? 14000 : 6000, 'CROP_DOCTOR');
+        }), hasPhoto ? 14000 : 7000, 'CROP_DOCTOR');
         recordStep({
           agent: 'cropDoctor',
           model_used: res.fallbackUsed ? MODEL_CHAINS.smart[1] : MODEL_CHAINS.smart[0],
@@ -296,7 +296,7 @@ export async function runKisanOrchestrator(params: {
       weatherUnavailable,
       market: marketResult,
       retryOptions: retryOptionsFor('advisor'),
-    }), 7000, 'ADVISOR');
+    }), 8000, 'ADVISOR');
   } catch {
     advisorLocalFallback = true;
     draft = buildLocalAdvisorDraft({
