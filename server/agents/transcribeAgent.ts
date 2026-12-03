@@ -1,6 +1,7 @@
 import {
   ALLOWED_AUDIO_MIMES,
   MAX_MEDIA_BYTES,
+  MODEL_CHAINS,
   createGeminiClient,
   estimateDecodedBytes,
   generateContentWithRetry,
@@ -29,11 +30,11 @@ export async function runTranscribeForDisplay(params: {
     throw new AgentValidationError('Voice note is too large. Please record a shorter message.', 400);
   }
 
-  const ai = createGeminiClient(params.apiKey);
+  const ai = createGeminiClient(params.apiKey, 18000);
   const response = await generateContentWithRetry(
     ai,
     {
-      model: 'gemini-3.5-transcribe',
+      model: MODEL_CHAINS.transcribe[0],
       contents: {
         parts: [
           { inlineData: { mimeType: audioMime, data: cleanAudio } },
@@ -46,7 +47,8 @@ export async function runTranscribeForDisplay(params: {
     },
     {
       ...params.retryOptions,
-      fallbackModel: 'gemini-3.1-flash-lite',
+      modelChain: MODEL_CHAINS.transcribe.slice(1),
+      maxAttemptsPerModel: 1,
     }
   );
 
@@ -101,39 +103,54 @@ export async function runTranscribeAgent(params: {
     throw new AgentValidationError('Voice note is too large. Please record a shorter message.', 400);
   }
 
-  const ai = createGeminiClient(params.apiKey);
+  const ai = createGeminiClient(params.apiKey, 18000);
   const promptText = textQuestion
     ? `Transcribe and understand this Pakistani farmer voice note (Urdu or English; may include Punjabi/Sindhi accent) and combine it with their written note ("${textQuestion}"). Output only one clear summary of what the farmer is asking in simple English for internal routing, without adding extra advice.`
     : 'Transcribe and understand this Pakistani farmer voice note (Urdu or English; may include Punjabi/Sindhi accent). Output only one clear summary of what the farmer is asking in simple English for internal routing, without adding extra advice.';
 
   let fallbackUsed = false;
-  const response = await generateContentWithRetry(
-    ai,
-    {
-      model: 'gemini-3.5-transcribe',
-      contents: {
-        parts: [
-          { inlineData: { mimeType: audioMime, data: cleanAudio } },
-          { text: promptText },
-        ],
+  try {
+    const response = await generateContentWithRetry(
+      ai,
+      {
+        model: MODEL_CHAINS.transcribe[0],
+        contents: {
+          parts: [
+            { inlineData: { mimeType: audioMime, data: cleanAudio } },
+            { text: promptText },
+          ],
+        },
       },
-    },
-    {
-      ...params.retryOptions,
-      fallbackModel: 'gemini-3.1-flash-lite',
-      onFallback: (m) => {
-        fallbackUsed = true;
-        params.retryOptions?.onFallback?.(m);
-      },
-    }
-  );
+      {
+        ...params.retryOptions,
+        modelChain: MODEL_CHAINS.transcribe.slice(1),
+        maxAttemptsPerModel: 1,
+        onFallback: (m) => {
+          fallbackUsed = true;
+          params.retryOptions?.onFallback?.(m);
+        },
+      }
+    );
 
-  const transcribed = (response.text ?? '').trim().slice(0, 1950);
-  return {
-    transcribedQuestion:
-      transcribed || textQuestion || 'Farmer sent a voice message about their crop.',
-    usedAudio: true,
-    modelUsed: fallbackUsed ? 'gemini-3.1-flash-lite' : 'gemini-3.5-transcribe',
-    fallbackUsed,
-  };
+    const transcribed = (response.text ?? '').trim().slice(0, 1950);
+    return {
+      transcribedQuestion:
+        transcribed || textQuestion || 'Farmer sent a voice message about their crop.',
+      usedAudio: true,
+      modelUsed: fallbackUsed ? MODEL_CHAINS.transcribe[1] : MODEL_CHAINS.transcribe[0],
+      fallbackUsed,
+    };
+  } catch (err) {
+    // If the voice transcription service is temporarily unavailable but the farmer
+    // also typed a question, keep the pipeline alive with the typed text.
+    if (textQuestion) {
+      return {
+        transcribedQuestion: textQuestion,
+        usedAudio: false,
+        modelUsed: 'none (voice unavailable, used typed text)',
+        fallbackUsed: true,
+      };
+    }
+    throw err;
+  }
 }

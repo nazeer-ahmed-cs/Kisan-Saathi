@@ -1,5 +1,10 @@
 import { ThinkingLevel, Type } from '@google/genai';
-import { createGeminiClient, generateContentWithRetry, type RetryOptions } from './geminiClient.js';
+import {
+  MODEL_CHAINS,
+  createGeminiClient,
+  generateContentWithRetry,
+  type RetryOptions,
+} from './geminiClient.js';
 import type { CropDoctorResult } from './cropDoctor.js';
 import type { FieldConditionsResult } from './fieldConditions.js';
 import type { MarketAgentResult } from './marketAgent.js';
@@ -44,7 +49,7 @@ export async function runAdvisorAgent(params: {
   market: MarketAgentResult | null;
   retryOptions?: RetryOptions;
 }): Promise<AdvisorDraft> {
-  const ai = createGeminiClient(params.apiKey);
+  const ai = createGeminiClient(params.apiKey, 16000);
 
   const contextBlocks: string[] = [`Farmer Question: ${params.question}`];
   if (params.cropDoctor) {
@@ -66,7 +71,7 @@ export async function runAdvisorAgent(params: {
   const response = await generateContentWithRetry(
     ai,
     {
-      model: 'gemini-4-hydrogen',
+      model: MODEL_CHAINS.smart[0],
       contents: contextBlocks.join('\n\n'),
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -123,7 +128,8 @@ export async function runAdvisorAgent(params: {
     },
     {
       ...params.retryOptions,
-      fallbackModel: 'gemini-3.1-flash-lite',
+      modelChain: MODEL_CHAINS.smart.slice(1),
+      maxAttemptsPerModel: 1,
     }
   );
 
@@ -182,5 +188,93 @@ export async function runAdvisorAgent(params: {
     whatToDoEnglish,
     whenToDoEnglish,
     finalReplyEnglish,
+  };
+}
+
+const CROP_URDU: Record<string, string> = {
+  Wheat: 'گندم',
+  Cotton: 'کپاس',
+  Rice: 'دھان',
+  Mango: 'آم',
+};
+
+function localIssueSentenceUrdu(cropDoctor: CropDoctorResult | null): string {
+  if (!cropDoctor) {
+    return 'اس وقت تفصیلی تشخیص دستیاب نہیں ہے، اس لیے محتاط مشورہ دیا جا رہا ہے۔';
+  }
+  const cropName = CROP_URDU[cropDoctor.crop] || cropDoctor.crop;
+  if (!cropDoctor.supported) {
+    return 'کسان ساتھی فی الحال صرف گندم، کپاس، دھان اور آم کی تشخیص کرتا ہے، اور اس درخواست میں کوئی واضح فصل نہیں پہچانی جا سکی۔';
+  }
+  if (cropDoctor.type === 'pest') {
+    return `${cropName} میں کیڑوں یا حشرات کے نقصان کا امکان ہے۔`;
+  }
+  if (cropDoctor.type === 'nutrient') {
+    return `${cropName} میں پتوں کی زردی یا غذائی کمی کا امکان ہے۔`;
+  }
+  if (cropDoctor.type === 'disease') {
+    return `${cropName} میں پتوں کے دھبے یا پھپھوندی جیسی بیماری کا امکان ہے۔`;
+  }
+  return `${cropName} کی فصل میں مسئلہ واضح نہیں ہے، مزید جانچ درکار ہے۔`;
+}
+
+/**
+ * Bilingual deterministic advisor used when the AI advisor is slow or unavailable.
+ * Keeps the Urdu and English fields meaningful instead of copying English text into Urdu.
+ */
+export function buildLocalAdvisorDraft(params: {
+  cropDoctor: CropDoctorResult | null;
+  fieldConditions: FieldConditionsResult | null;
+  weatherUnavailable?: boolean;
+  market: MarketAgentResult | null;
+}): AdvisorDraft {
+  const crop = params.cropDoctor?.crop;
+  const cropNameUr = crop ? CROP_URDU[crop] || crop : 'فصل';
+  const issueUr = localIssueSentenceUrdu(params.cropDoctor);
+
+  const weatherAvailable =
+    !params.weatherUnavailable && Boolean(params.fieldConditions?.available);
+
+  const whatIsWrongUrdu = issueUr;
+  const whatToDoUrdu = params.cropDoctor?.supported
+    ? 'متاثرہ پتے ہٹائیں، کھیت کا معائنہ کریں اور مقامی محکمہ زراعت کے آفیسر سے مشورہ کریں۔ کوئی بھی دوا استعمال کرنے سے پہلے درست مقدار آفیسر سے تصدیق کریں۔'
+    : 'اگر آپ کی فصل گندم، کپاس، دھان یا آم ہے تو دن کی روشنی میں متاثرہ پتے کے قریب سے واضح تصویر دوبارہ لیں، اور مقامی محکمہ زراعت کے آفیسر سے مشورہ کریں۔';
+
+  const whenToDoUrdu = weatherAvailable && params.fieldConditions
+    ? params.fieldConditions.advisoryUrdu
+    : 'اس وقت موسم کی معلومات دستیاب نہیں ہیں، اس لیے سپرے یا آبپاشی کے وقت کا مشورہ نہیں دیا جا سکتا۔';
+
+  const marketLineUrdu = params.market
+    ? `منڈی کی تازہ قیمت: ${params.market.items
+        .slice(0, 2)
+        .map((item) => `${item.crop} Rs ${item.latestPricePkr.toLocaleString('en-US')} / ${item.unit}`)
+        .join('، ')}۔`
+    : '';
+  const marketLineEnglish = params.market
+    ? ` Latest mandi price: ${params.market.items
+        .slice(0, 2)
+        .map((item) => `${item.crop} Rs ${item.latestPricePkr.toLocaleString('en-US')} / ${item.unit}`)
+        .join(', ')}.`
+    : '';
+
+  const whatIsWrongEnglish =
+    params.cropDoctor?.problem ||
+    'A detailed diagnosis is not available right now, so this is cautious guidance.';
+  const whatToDoEnglish = params.cropDoctor?.supported
+    ? 'Remove badly affected leaves, inspect the field, and consult your local agriculture officer. Confirm the exact product and safe dose with the officer before any chemical treatment.'
+    : 'If your crop is Wheat, Cotton, Rice, or Mango, retake a clear photo in daylight close to the affected leaf and consult your local agriculture officer.';
+  const whenToDoEnglish = weatherAvailable && params.fieldConditions
+    ? params.fieldConditions.advisory
+    : 'Weather data is unavailable right now, so spray or irrigation timing advice cannot be provided.';
+
+  return {
+    whatIsWrongUrdu,
+    whatToDoUrdu,
+    whenToDoUrdu,
+    finalReplyUrdu: `${whatIsWrongUrdu} ${whatToDoUrdu} ${whenToDoUrdu}${marketLineUrdu ? ' ' + marketLineUrdu : ''}`,
+    whatIsWrongEnglish,
+    whatToDoEnglish,
+    whenToDoEnglish,
+    finalReplyEnglish: `${whatIsWrongEnglish} ${whatToDoEnglish} ${whenToDoEnglish}${marketLineEnglish}`,
   };
 }

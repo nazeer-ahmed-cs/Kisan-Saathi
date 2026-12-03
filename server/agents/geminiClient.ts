@@ -76,10 +76,13 @@ export function hashRequestParts(parts: Array<string | number | boolean | null |
 }
 
 export function createGeminiClient(apiKey: string, timeoutMs = 15000): GoogleGenAI {
+  // Gemini rejects manual request deadlines shorter than 10 seconds.
+  const safeTimeoutMs = Math.max(10000, timeoutMs);
   return new GoogleGenAI({
     apiKey,
+    apiVersion: 'v1beta',
     httpOptions: {
-      timeout: timeoutMs,
+      timeout: safeTimeoutMs,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -124,8 +127,31 @@ function isRetryableGeminiError(err: unknown): boolean {
   const upper = getErrorTextUpper(err);
   return (
     isRateLimitOrBusyError(err) ||
+    isModelUnavailableError(err) ||
     upper.includes('ECONNRESET') ||
-    upper.includes('FETCH FAILED')
+    upper.includes('FETCH FAILED') ||
+    upper.includes('INTERNAL') ||
+    upper.includes('500')
+  );
+}
+
+export function isModelUnavailableError(err: unknown): boolean {
+  const upper = getErrorTextUpper(err);
+  return (
+    upper.includes('404') ||
+    upper.includes('NOT_FOUND') ||
+    upper.includes('NOT FOUND') ||
+    upper.includes('NO LONGER AVAILABLE')
+  );
+}
+
+function isFatalAuthError(err: unknown): boolean {
+  const upper = getErrorTextUpper(err);
+  return (
+    upper.includes('API_KEY_INVALID') ||
+    upper.includes('API KEY NOT VALID') ||
+    upper.includes('PERMISSION_DENIED') ||
+    upper.includes('UNAUTHENTICATED')
   );
 }
 
@@ -133,13 +159,48 @@ function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Ordered model preference lists. If a model is overloaded (503/429) or retired (404),
+ * the client automatically fails over to the next model in the list. This keeps the app
+ * working even when a single Gemini model experiences a demand spike.
+ */
+export const MODEL_CHAINS = {
+  // Vision + reasoning + bilingual writing (Crop Doctor, Advisor).
+  smart: [
+    'gemini-flash-lite-latest',
+    'gemini-3.5-flash-lite',
+    'gemini-3.6-flash',
+    'gemini-4-hydrogen',
+    'gemini-3.8-flash',
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash',
+  ],
+  // Light routing / checking / fast chat.
+  fast: [
+    'gemini-flash-lite-latest',
+    'gemini-3.5-flash-lite',
+    'gemini-3.6-flash',
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash',
+  ],
+  // Audio transcription.
+  transcribe: ['gemini-3.5-transcribe', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
+  // Urdu text-to-speech.
+  tts: ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview'],
+  // Real-time voice (WebSocket).
+  live: ['gemini-3.8-live', 'gemini-4-live', 'gemini-3.1-flash-live-preview'],
+} as const;
+
 export interface RetryOptions {
   onRetry?: (attempt: number, delayMs: number, err: unknown) => void;
   onFallback?: (fallbackModel: string) => void;
+  onModelUsed?: (model: string) => void;
   fallbackModel?: string;
+  modelChain?: readonly string[];
+  maxAttemptsPerModel?: number;
 }
 
-const MODEL_COOLDOWN_MS = 120 * 1000;
+const MODEL_COOLDOWN_MS = 3 * 60 * 1000;
 const modelCooldownUntil = new Map<string, number>();
 
 export function isModelInCooldown(model: string): boolean {
@@ -156,19 +217,42 @@ export function markModelCooldown(model: string, durationMs = MODEL_COOLDOWN_MS)
   modelCooldownUntil.set(model, Date.now() + durationMs);
 }
 
-function buildFallbackParams(
+function supportsThinking(model: string): boolean {
+  return /^gemini-4-/.test(model) || /-pro/.test(model);
+}
+
+function paramsForModel(
   params: GenerateContentParameters,
-  fallbackModel: string
+  model: string
 ): GenerateContentParameters {
   const nextConfig = params.config ? { ...params.config } : undefined;
-  if (nextConfig && fallbackModel === 'gemini-3.1-flash-lite' && 'thinkingConfig' in nextConfig) {
+  if (nextConfig && 'thinkingConfig' in nextConfig && !supportsThinking(model)) {
     delete nextConfig.thinkingConfig;
   }
   return {
     ...params,
-    model: fallbackModel,
+    model,
     config: nextConfig,
   };
+}
+
+function buildModelChain(primary: string, options?: RetryOptions): string[] {
+  const candidates = [
+    primary,
+    ...(options?.modelChain ?? []),
+    ...(options?.fallbackModel ? [options.fallbackModel] : []),
+  ];
+  const seen = new Set<string>();
+  const deduped: string[] = [];
+  for (const candidate of candidates) {
+    if (candidate && !seen.has(candidate)) {
+      seen.add(candidate);
+      deduped.push(candidate);
+    }
+  }
+  if (deduped.length === 0) return [primary];
+  const healthy = deduped.filter((model) => !isModelInCooldown(model));
+  return healthy.length > 0 ? healthy : deduped;
 }
 
 export interface TrackedGeminiResult {
@@ -177,99 +261,82 @@ export interface TrackedGeminiResult {
   fallbackUsed: boolean;
 }
 
-async function runWithFallbackRetry(
-  ai: GoogleGenAI,
-  params: GenerateContentParameters,
-  onRetry?: (attempt: number, delayMs: number, err: unknown) => void
-): Promise<GenerateContentResponse> {
-  const delays = [1000, 2000]; // Up to 3 tries total on fallback model
-  let lastError: unknown;
-  for (let attempt = 0; attempt <= delays.length; attempt++) {
-    try {
-      return await ai.models.generateContent(params);
-    } catch (err) {
-      lastError = err;
-      if (!isRetryableGeminiError(err) || attempt >= delays.length) {
-        throw err;
-      }
-      const delayMs = delays[attempt];
-      onRetry?.(attempt + 1, delayMs, err);
-      await sleepMs(delayMs);
-    }
-  }
-  throw lastError;
-}
-
 /**
- * Runs ai.models.generateContent with exponential backoff (up to 3 tries) on 429/503/transient errors,
- * falls back to a lightweight Flash model if primary quota/availability fails, and reports which model ran.
+ * Runs ai.models.generateContent across an ordered chain of models. Overloaded or retired
+ * models are marked with a cooldown and skipped for subsequent calls, so the app quickly
+ * settles on a model that is actually serving traffic.
  */
 export async function generateContentWithMeta(
   ai: GoogleGenAI,
   params: GenerateContentParameters,
   options?: RetryOptions
 ): Promise<TrackedGeminiResult> {
-  const delays = [1000, 2000]; // Up to 3 tries total (initial + 2 exponential backoff retries)
-  const fallbackModel = options?.fallbackModel;
-
-  if (fallbackModel && fallbackModel !== params.model && isModelInCooldown(params.model)) {
-    options?.onFallback?.(fallbackModel);
-    const response = await runWithFallbackRetry(
-      ai,
-      buildFallbackParams(params, fallbackModel),
-      options?.onRetry
-    );
-    return {
-      response,
-      modelUsed: fallbackModel,
-      fallbackUsed: true,
-    };
-  }
-
+  const chain = buildModelChain(params.model, options);
+  const attemptsPerModel = Math.max(1, options?.maxAttemptsPerModel ?? 2);
   let lastError: unknown;
 
-  for (let attempt = 0; attempt <= delays.length; attempt++) {
-    try {
-      const response = await ai.models.generateContent(params);
-      return {
-        response,
-        modelUsed: params.model,
-        fallbackUsed: false,
-      };
-    } catch (err) {
-      lastError = err;
-      const shouldSkipMorePrimaryRetries =
-        Boolean(fallbackModel && fallbackModel !== params.model) && isTimeoutError(err);
+  for (let index = 0; index < chain.length; index++) {
+    const model = chain[index];
+    const isPrimary = model === params.model;
+    const modelParams = paramsForModel(params, model);
+    let modelError: unknown;
 
-      if (!isRetryableGeminiError(err) || attempt >= delays.length || shouldSkipMorePrimaryRetries) {
-        if (
-          fallbackModel &&
-          fallbackModel !== params.model &&
-          isRetryableGeminiError(err)
-        ) {
-          markModelCooldown(params.model);
-          options?.onFallback?.(fallbackModel);
-          options?.onRetry?.(attempt + 1, 500, err);
-          const response = await runWithFallbackRetry(
-            ai,
-            buildFallbackParams(params, fallbackModel),
-            options?.onRetry
-          );
-          return {
-            response,
-            modelUsed: fallbackModel,
-            fallbackUsed: true,
-          };
+    for (let attempt = 0; attempt < attemptsPerModel; attempt++) {
+      const attemptStart = Date.now();
+      try {
+        const response = await ai.models.generateContent(modelParams);
+        const durationMs = Date.now() - attemptStart;
+        if (durationMs > 4000) {
+          console.warn('[gemini] slow model response', { model, attempt: attempt + 1, durationMs });
         }
-        throw err;
+        options?.onModelUsed?.(model);
+        return {
+          response,
+          modelUsed: model,
+          fallbackUsed: !isPrimary,
+        };
+      } catch (err) {
+        modelError = err;
+        console.warn('[gemini] model failed', {
+          model,
+          attempt: attempt + 1,
+          durationMs: Date.now() - attemptStart,
+          error: (err instanceof Error ? err.message : String(err)).slice(0, 200),
+        });
+
+        if (isFatalAuthError(err)) {
+          throw err;
+        }
+        // A retired/unknown model (404) or an unsupported config for this model:
+        // move to the next model instead of retrying the same one.
+        if (isModelUnavailableError(err) || getErrorTextUpper(err).includes('INVALID_ARGUMENT')) {
+          break;
+        }
+        if (!isRetryableGeminiError(err)) {
+          break;
+        }
+        if (attempt + 1 < attemptsPerModel) {
+          const delayMs = isTimeoutError(err) ? 300 : 500;
+          options?.onRetry?.(attempt + 1, delayMs, err);
+          await sleepMs(delayMs);
+        }
       }
-      const delayMs = delays[attempt];
-      options?.onRetry?.(attempt + 1, delayMs, err);
-      await sleepMs(delayMs);
+    }
+
+    lastError = modelError;
+    if (
+      modelError &&
+      (isRateLimitOrBusyError(modelError) || isModelUnavailableError(modelError))
+    ) {
+      markModelCooldown(model);
+    }
+    const nextModel = chain[index + 1];
+    if (nextModel) {
+      options?.onFallback?.(nextModel);
     }
   }
 
-  throw lastError;
+  throw lastError ?? new Error('UNAVAILABLE: No Gemini model responded. Please try again.');
 }
 
 export async function generateContentWithRetry(

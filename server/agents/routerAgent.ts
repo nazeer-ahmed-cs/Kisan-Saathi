@@ -1,5 +1,10 @@
 import { Type } from '@google/genai';
-import { createGeminiClient, generateContentWithRetry, type RetryOptions } from './geminiClient.js';
+import {
+  MODEL_CHAINS,
+  createGeminiClient,
+  generateContentWithRetry,
+  type RetryOptions,
+} from './geminiClient.js';
 
 export interface RouterDecision {
   needs_diagnosis: boolean;
@@ -31,43 +36,93 @@ Return JSON with: needs_diagnosis, needs_weather, needs_market, crop_guess.
 
 At least one of needs_diagnosis/needs_weather/needs_market must be true. If ambiguous and no photo, default needs_diagnosis: true.`;
 
+export function routeQuestionLocally(
+  question: string,
+  hasPhoto: boolean
+): RouterDecision {
+  const lower = question.toLowerCase();
+  const hasAny = (words: string[]) => words.some((word) => lower.includes(word));
+
+  const diagnosis = hasAny([
+    'diagnose', 'disease', 'pest', 'insect', 'worm', 'spot', 'yellow', 'wilt',
+    'stunt', 'damage', 'rust', 'blight', 'fungus', 'rot', 'mildew', 'symptom',
+    'beemari', 'beemar', 'keera', 'keere', 'peela', 'peele', 'dhabba', 'dhabbay',
+    'bimari', 'kida', 'يلا', 'بیماری', 'کیڑ', 'دھبے', 'پتے',
+  ]);
+  const weather = hasAny([
+    'weather', 'rain', 'wind', 'spray', 'irrigat', 'forecast', 'humidity',
+    'temperature', 'mausam', 'barish', 'hawa', 'sinchai', 'pani', 'موسم', 'بارش', 'سپرے', 'آبپاشی',
+  ]);
+  const market = hasAny([
+    'price', 'mandi', 'rate', 'market', 'sell', 'selling', 'trade', 'keemat',
+    'bhao', 'bechna', 'قیمت', 'منڈی', 'بیچ',
+  ]);
+
+  let cropGuess = 'Unknown';
+  if (hasAny(['wheat', 'gandum', 'گندم'])) cropGuess = 'Wheat';
+  else if (hasAny(['cotton', 'kapas', 'کپاس'])) cropGuess = 'Cotton';
+  else if (hasAny(['rice', 'paddy', 'chawal', 'دھان', 'چاول'])) cropGuess = 'Rice';
+  else if (hasAny(['mango', 'aam', 'آم'])) cropGuess = 'Mango';
+
+  const needsDiagnosis = hasPhoto || diagnosis || (!weather && !market);
+  const needsWeather = weather || (needsDiagnosis && !market);
+  const needsMarket = market;
+
+  return {
+    needs_diagnosis: needsDiagnosis,
+    needs_weather: needsWeather,
+    needs_market: needsMarket,
+    crop_guess: cropGuess,
+    reason: 'Local keyword router used because the AI router was unavailable.',
+  };
+}
+
 export async function runRouterAgent(params: {
   apiKey: string;
   transcribedQuestion: string;
   hasPhoto: boolean;
   retryOptions?: RetryOptions;
 }): Promise<RouterDecision> {
-  const ai = createGeminiClient(params.apiKey);
+  const ai = createGeminiClient(params.apiKey, 10000);
 
-  const response = await generateContentWithRetry(
-    ai,
-    {
-      model: 'gemini-3.1-flash-lite',
-      contents: `Farmer question: "${params.transcribedQuestion}"\nCrop photo attached: ${params.hasPhoto ? 'yes' : 'no'}`,
-      config: {
-        systemInstruction: ROUTER_SYSTEM_INSTRUCTION,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            needs_diagnosis: { type: Type.BOOLEAN },
-            needs_weather: { type: Type.BOOLEAN },
-            needs_market: { type: Type.BOOLEAN },
-            crop_guess: {
-              type: Type.STRING,
-              description: 'Short crop guess: Wheat, Cotton, Rice, Mango, or Unknown.',
+  let response: Awaited<ReturnType<typeof generateContentWithRetry>>;
+  try {
+    response = await generateContentWithRetry(
+      ai,
+      {
+        model: MODEL_CHAINS.fast[0],
+        contents: `Farmer question: "${params.transcribedQuestion}"\nCrop photo attached: ${params.hasPhoto ? 'yes' : 'no'}`,
+        config: {
+          systemInstruction: ROUTER_SYSTEM_INSTRUCTION,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              needs_diagnosis: { type: Type.BOOLEAN },
+              needs_weather: { type: Type.BOOLEAN },
+              needs_market: { type: Type.BOOLEAN },
+              crop_guess: {
+                type: Type.STRING,
+                description: 'Short crop guess: Wheat, Cotton, Rice, Mango, or Unknown.',
+              },
+              reason: {
+                type: Type.STRING,
+                description: 'Short 1-sentence reason explaining which agents were chosen.',
+              },
             },
-            reason: {
-              type: Type.STRING,
-              description: 'Short 1-sentence reason explaining which agents were chosen.',
-            },
+            required: ['needs_diagnosis', 'needs_weather', 'needs_market', 'crop_guess', 'reason'],
           },
-          required: ['needs_diagnosis', 'needs_weather', 'needs_market', 'crop_guess', 'reason'],
         },
       },
-    },
-    params.retryOptions
-  );
+      {
+        ...params.retryOptions,
+        modelChain: MODEL_CHAINS.fast.slice(1),
+        maxAttemptsPerModel: 1,
+      }
+    );
+  } catch {
+    return routeQuestionLocally(params.transcribedQuestion, params.hasPhoto);
+  }
 
   const raw = (response.text ?? '').trim();
   try {
@@ -96,12 +151,6 @@ export async function runRouterAgent(params: {
           : 'Selected relevant agents for the farmer query.',
     };
   } catch {
-    return {
-      needs_diagnosis: true,
-      needs_weather: true,
-      needs_market: false,
-      crop_guess: 'Unknown',
-      reason: 'Defaulted to diagnosis and weather.',
-    };
+    return routeQuestionLocally(params.transcribedQuestion, params.hasPhoto);
   }
 }

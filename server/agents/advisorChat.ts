@@ -1,9 +1,11 @@
 import {
+  MODEL_CHAINS,
   TEN_MINUTES_MS,
   TtlCache,
   createGeminiClient,
   hashRequestParts,
   isModelInCooldown,
+  isModelUnavailableError,
   isRateLimitOrBusyError,
   markModelCooldown,
 } from './geminiClient.js';
@@ -83,13 +85,6 @@ export async function streamAdvisorChatAgent(
   const systemInstruction =
     CHATBOT_BASE_INSTRUCTION + buildLanguageInstruction(langMode) + contextSuffix;
 
-  const primaryModel = input.fastMode ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
-  const fallbackModel = 'gemini-3.1-flash-lite';
-  const activeModel =
-    primaryModel !== fallbackModel && isModelInCooldown(primaryModel)
-      ? fallbackModel
-      : primaryModel;
-
   const runStreamForModel = async (modelToUse: string): Promise<boolean> => {
     let fullText = '';
     const chat = ai.chats.create({
@@ -118,55 +113,31 @@ export async function streamAdvisorChatAgent(
     throw new Error('UNAVAILABLE: Empty response received from advisor stream.');
   };
 
-  const delays = [1000, 2000]; // Up to 3 tries total on primary
-  let lastError: unknown;
+  const requestedChain: readonly string[] = input.fastMode ? MODEL_CHAINS.fast : MODEL_CHAINS.smart;
+  const healthyChain = requestedChain.filter((model) => !isModelInCooldown(model));
+  const chain = healthyChain.length > 0 ? healthyChain : [...requestedChain];
 
-  for (let attempt = 0; attempt <= delays.length; attempt++) {
+  let lastError: unknown;
+  for (let index = 0; index < chain.length; index++) {
+    const model = chain[index];
     try {
-      await runStreamForModel(activeModel);
+      await runStreamForModel(model);
       return;
     } catch (err) {
       lastError = err;
-      if (!isRateLimitOrBusyError(err)) {
+      if (!isRateLimitOrBusyError(err) && !isModelUnavailableError(err)) {
         throw err;
       }
-
-      const isTimeout = err instanceof Error && /timeout|timed out|abort|deadline/i.test(err.message);
-      if (attempt < delays.length && !(activeModel !== fallbackModel && isTimeout)) {
+      markModelCooldown(model);
+      if (index + 1 < chain.length) {
         onStatus?.(
           'The server is busy, retrying...',
           'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...'
         );
-        await sleepMs(delays[attempt]);
-        continue;
+        await sleepMs(300);
       }
-
-      if (activeModel !== fallbackModel) {
-        onStatus?.(
-          'The server is busy, retrying...',
-          'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...'
-        );
-        markModelCooldown(activeModel);
-        for (let fbAttempt = 0; fbAttempt <= delays.length; fbAttempt++) {
-          try {
-            await runStreamForModel(fallbackModel);
-            return;
-          } catch (fbErr) {
-            if (!isRateLimitOrBusyError(fbErr) || fbAttempt >= delays.length) {
-              throw fbErr;
-            }
-            onStatus?.(
-              'The server is busy, retrying...',
-              'سرور مصروف ہے، دوبارہ کوشش کی جا رہی ہے...'
-            );
-            await sleepMs(delays[fbAttempt]);
-          }
-        }
-      }
-
-      throw err;
     }
   }
 
-  throw lastError;
+  throw lastError ?? new Error('UNAVAILABLE: Advisor stream did not respond.');
 }

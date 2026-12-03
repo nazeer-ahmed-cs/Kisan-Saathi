@@ -3,6 +3,7 @@ import {
   ALLOWED_AUDIO_MIMES,
   ALLOWED_IMAGE_MIMES,
   MAX_MEDIA_BYTES,
+  MODEL_CHAINS,
   createGeminiClient,
   estimateDecodedBytes,
   generateContentWithRetry,
@@ -165,11 +166,11 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
 
   parts.push({ text: promptLines.join('\n') });
 
-  const ai = createGeminiClient(input.apiKey);
+  const ai = createGeminiClient(input.apiKey, 18000);
   const response = await generateContentWithRetry(
     ai,
     {
-      model: 'gemini-4-hydrogen',
+      model: MODEL_CHAINS.smart[0],
       contents: { parts },
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -228,7 +229,8 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
     },
     {
       ...input.retryOptions,
-      fallbackModel: 'gemini-3.1-flash-lite',
+      modelChain: MODEL_CHAINS.smart.slice(1),
+      maxAttemptsPerModel: 1,
       onFallback: (fallbackModel) => {
         input.retryOptions?.onFallback?.(fallbackModel);
         if (input.fallbackUsedRef) input.fallbackUsedRef.value = true;
@@ -324,5 +326,109 @@ export async function runCropDoctorAgent(input: CropDoctorInput): Promise<CropDo
     needs_expert: needsExpert,
     supported,
     fallbackUsed: Boolean(input.fallbackUsedRef?.value),
+  };
+}
+
+/**
+ * Deterministic, offline-safe crop triage used only when every Gemini vision model is
+ * temporarily unavailable. It never pretends to see a photo; it reasons from the farmer's
+ * words so the farmer still gets safe, structured guidance instead of a "server busy" error.
+ */
+export function buildLocalCropDoctorFallback(
+  question: string,
+  hasPhoto: boolean
+): CropDoctorResult {
+  const lower = question.toLowerCase();
+  const hasAny = (words: string[]) => words.some((word) => lower.includes(word));
+
+  let crop = 'Outside Supported Crops';
+  let supported = false;
+  if (hasAny(['wheat', 'gandum', 'گندم'])) {
+    crop = 'Wheat';
+    supported = true;
+  } else if (hasAny(['cotton', 'kapas', 'کپاس'])) {
+    crop = 'Cotton';
+    supported = true;
+  } else if (hasAny(['rice', 'paddy', 'chawal', 'دھان', 'چاول'])) {
+    crop = 'Rice';
+    supported = true;
+  } else if (hasAny(['mango', 'aam', 'آم'])) {
+    crop = 'Mango';
+    supported = true;
+  }
+
+  const symptoms: string[] = [];
+  let type: ProblemType = 'unknown';
+  let problem = '';
+
+  if (hasAny(['yellow', 'peela', 'peele', 'زرد', 'پیلا', 'پیلے'])) {
+    symptoms.push('Yellowing or pale leaves reported');
+    type = 'nutrient';
+  }
+  if (hasAny(['spot', 'dhabba', 'dhabbay', 'دھبے', 'دھبا'])) {
+    symptoms.push('Spots on leaves reported');
+    type = 'disease';
+  }
+  if (hasAny(['rust', 'blight', 'fungus', 'fungal', 'mildew', 'rot', 'زنگ', 'سڑن'])) {
+    symptoms.push('Possible fungal disease reported');
+    type = 'disease';
+  }
+  if (hasAny(['insect', 'pest', 'worm', 'keera', 'keere', 'kida', 'کیڑ', 'کیڑے'])) {
+    symptoms.push('Possible insect or pest damage reported');
+    type = 'pest';
+  }
+  if (hasAny(['wilt', 'murjha', 'murjhay', 'مرجھا'])) {
+    symptoms.push('Wilting reported');
+    type = 'disease';
+  }
+  if (hasAny(['hole', 'holes', 'cut', 'سوراخ'])) {
+    symptoms.push('Holes or chewing damage reported');
+    type = 'pest';
+  }
+  if (symptoms.length === 0 && hasPhoto) {
+    symptoms.push('Crop photo submitted but could not be analysed automatically');
+  }
+  if (symptoms.length === 0) {
+    symptoms.push('Farmer reported a crop concern');
+  }
+
+  if (supported) {
+    const typeLabel =
+      type === 'pest'
+        ? 'pest or insect damage'
+        : type === 'nutrient'
+          ? 'nutrient deficiency or leaf yellowing'
+          : type === 'disease'
+            ? 'fungal or bacterial leaf problem'
+            : 'crop health problem';
+    problem = `Possible ${typeLabel} in ${crop}. This is a preliminary triage because live AI vision was busy, so confirm with a local agriculture officer.`;
+  } else {
+    problem =
+      'Kisan Saathi currently supports Wheat, Cotton, Rice, and Mango only, and could not clearly identify a supported crop from this request. If you are checking one of those crops, retake a sharp photo in daylight close to the affected leaf or consult a local agriculture officer.';
+  }
+
+  return {
+    question: question.trim() || 'Crop photo and voice inquiry',
+    crop,
+    problem,
+    type,
+    confidence: supported ? 0.45 : 0.3,
+    symptoms_seen: symptoms.slice(0, 5),
+    recommended_actions: supported
+      ? [
+          'Inspect several affected and healthy plants to estimate how much of the field is affected.',
+          type === 'pest'
+            ? 'Check under leaves and near stems for insects or eggs, and remove badly affected leaves.'
+            : 'Remove badly affected leaves and avoid overhead watering so the problem does not spread.',
+          'Keep a note of the crop stage, symptoms and weather before visiting your local agriculture officer.',
+          'Consult your local agriculture officer to confirm the exact product and safe application method before any chemical treatment.',
+        ]
+      : [
+          'Retake a sharp photo in daylight close to the affected leaf if your crop is Wheat, Cotton, Rice, or Mango.',
+          'Consult your local agriculture officer for an in-person crop check.',
+        ],
+    needs_expert: true,
+    supported,
+    fallbackUsed: true,
   };
 }

@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
-import { generateContentWithRetry, type RetryOptions } from './geminiClient.js';
+import { MODEL_CHAINS, generateContentWithRetry, type RetryOptions } from './geminiClient.js';
 import { AgentValidationError } from './cropDoctor.js';
 
 const DEFAULT_VOICE_NAME = 'Kore';
@@ -105,7 +105,7 @@ export async function runTtsAgent(params: {
   const response = await generateContentWithRetry(
     aiAlpha,
     {
-      model: 'gemini-3.8-flash-lite-tts',
+      model: MODEL_CHAINS.tts[0],
       contents: [
         {
           role: 'user',
@@ -121,7 +121,10 @@ export async function runTtsAgent(params: {
         },
       },
     },
-    params.retryOptions
+    {
+      ...params.retryOptions,
+      modelChain: MODEL_CHAINS.tts.slice(1),
+    }
   );
 
   const parts = response.candidates?.[0]?.content?.parts ?? [];

@@ -1,5 +1,10 @@
 import { Type } from '@google/genai';
-import { createGeminiClient, generateContentWithRetry, type RetryOptions } from './geminiClient.js';
+import {
+  MODEL_CHAINS,
+  createGeminiClient,
+  generateContentWithRetry,
+  type RetryOptions,
+} from './geminiClient.js';
 import type { AdvisorDraft } from './advisorAgent.js';
 import type { CropDoctorResult } from './cropDoctor.js';
 import type { FieldConditionsResult } from './fieldConditions.js';
@@ -44,7 +49,7 @@ export async function runCheckerAgent(params: {
   market: MarketAgentResult | null;
   retryOptions?: RetryOptions;
 }): Promise<CheckerResult> {
-  const ai = createGeminiClient(params.apiKey);
+  const ai = createGeminiClient(params.apiKey, 10000);
 
   const payload = {
     advisorDraft: params.draft,
@@ -57,7 +62,7 @@ export async function runCheckerAgent(params: {
   const response = await generateContentWithRetry(
     ai,
     {
-      model: 'gemini-3.1-flash-lite',
+      model: MODEL_CHAINS.fast[0],
       contents: `Review this advisor draft against the specialist outputs:\n${JSON.stringify(payload, null, 2)}`,
       config: {
         systemInstruction: CHECKER_SYSTEM_INSTRUCTION,
@@ -103,7 +108,11 @@ export async function runCheckerAgent(params: {
         },
       },
     },
-    params.retryOptions
+    {
+      ...params.retryOptions,
+      modelChain: MODEL_CHAINS.fast.slice(1),
+      maxAttemptsPerModel: 1,
+    }
   );
 
   const raw = (response.text ?? '').trim();

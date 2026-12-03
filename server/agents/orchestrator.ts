@@ -1,4 +1,5 @@
 import {
+  MODEL_CHAINS,
   TEN_MINUTES_MS,
   TtlCache,
   hashRequestParts,
@@ -6,11 +7,11 @@ import {
   type RetryOptions,
 } from './geminiClient.js';
 import { runTranscribeAgent } from './transcribeAgent.js';
-import { runRouterAgent } from './routerAgent.js';
-import { runCropDoctorAgent, type CropDoctorResult } from './cropDoctor.js';
+import { routeQuestionLocally, runRouterAgent } from './routerAgent.js';
+import { buildLocalCropDoctorFallback, runCropDoctorAgent, type CropDoctorResult } from './cropDoctor.js';
 import { runFieldConditionsAgent, type FieldConditionsResult } from './fieldConditions.js';
 import { runMarketAgent, type MarketAgentResult } from './marketAgent.js';
-import { runAdvisorAgent } from './advisorAgent.js';
+import { buildLocalAdvisorDraft, runAdvisorAgent } from './advisorAgent.js';
 import { runCheckerAgent } from './checkerAgent.js';
 
 export interface AgentTraceStep {
@@ -120,12 +121,12 @@ export async function runKisanOrchestrator(params: {
     trace.push(step);
   };
   const remainingMs = () => Math.max(1000, TOTAL_TIMEOUT_MS - (Date.now() - pipelineStart));
-  const withDeadline = async <T>(p: Promise<T>, label: string): Promise<T> => {
+  const withTimeout = async <T>(p: Promise<T>, ms: number, label: string): Promise<T> => {
     let t: NodeJS.Timeout | undefined;
     try {
       return await Promise.race([
         p,
-        new Promise<T>((_, rej) => { t = setTimeout(() => rej(new Error(`${label}_TIMEOUT`)), remainingMs()); }),
+        new Promise<T>((_, rej) => { t = setTimeout(() => rej(new Error(`${label}_TIMEOUT`)), Math.min(ms, remainingMs())); }),
       ]);
     } finally {
       if (t) clearTimeout(t);
@@ -135,32 +136,49 @@ export async function runKisanOrchestrator(params: {
   // Step 1: Transcribe / understand voice or text question
   params.onStatus?.('Listening...', 'سن رہا ہوں...');
   const transcribeStart = Date.now();
-  const { transcribedQuestion, usedAudio } = await withDeadline(runTranscribeAgent({
-    apiKey: params.apiKey,
-    audioBase64: params.audioBase64,
-    audioMimeType: params.audioMimeType,
-    textQuestion: cleanText,
-    hasPhoto,
-    retryOptions: retryOptionsFor('transcriber'),
-  }), 'TRANSCRIBE');
+  let transcribedQuestion = cleanText;
+  let usedAudio = false;
+  try {
+    const transcribeResult = await withTimeout(runTranscribeAgent({
+      apiKey: params.apiKey,
+      audioBase64: params.audioBase64,
+      audioMimeType: params.audioMimeType,
+      textQuestion: cleanText,
+      hasPhoto,
+      retryOptions: retryOptionsFor('transcriber'),
+    }), 15000, 'TRANSCRIBE');
+    transcribedQuestion = transcribeResult.transcribedQuestion;
+    usedAudio = transcribeResult.usedAudio;
+  } catch {
+    if (!transcribedQuestion && hasPhoto) {
+      transcribedQuestion = 'Farmer uploaded a crop photo asking what is wrong with the crop.';
+    }
+    fallbackFlags.transcriber = true;
+  }
   recordStep({
     agent: 'transcriber',
-    model_used: usedAudio ? (fallbackFlags.transcriber ? 'gemini-3.1-flash-lite' : 'gemini-3.5-transcribe') : 'none',
+    model_used: usedAudio ? (fallbackFlags.transcriber ? MODEL_CHAINS.transcribe[1] : MODEL_CHAINS.transcribe[0]) : 'none',
     input_summary: usedAudio ? 'Recorded farmer voice note' : 'Typed farmer question',
     output_summary: `Understood question: "${transcribedQuestion.slice(0, 120)}"`,
     duration_ms: Date.now() - transcribeStart,
     fallback_used: Boolean(fallbackFlags.transcriber),
   });
 
-  // Step 2: Router (Flash Lite, first attempt)
+  // Step 2: Router (fast model, with local keyword fallback)
   params.onStatus?.('Analyzing photo...', 'تصویر کا جائزہ لیا جا رہا ہے...');
   const routerStart = Date.now();
-  const routing = await withDeadline(runRouterAgent({
-    apiKey: params.apiKey,
-    transcribedQuestion,
-    hasPhoto,
-    retryOptions: retryOptionsFor('router'),
-  }), 'ROUTER');
+  let routing: Awaited<ReturnType<typeof runRouterAgent>>;
+  try {
+    routing = await withTimeout(runRouterAgent({
+      apiKey: params.apiKey,
+      transcribedQuestion,
+      hasPhoto,
+      retryOptions: retryOptionsFor('router'),
+    }), 3000, 'ROUTER');
+  } catch {
+    routing = routeQuestionLocally(transcribedQuestion, hasPhoto);
+    fallbackFlags.router = true;
+  }
 
   const selectedAgents = [
     routing.needs_diagnosis ? 'cropDoctor' : null,
@@ -170,7 +188,7 @@ export async function runKisanOrchestrator(params: {
 
   recordStep({
     agent: 'router',
-    model_used: 'gemini-3.1-flash-lite',
+    model_used: MODEL_CHAINS.fast[0],
     input_summary: `Question ("${transcribedQuestion.slice(0, 90)}") · photo=${hasPhoto ? 'yes' : 'no'}`,
     output_summary: `Selected [${selectedAgents.join(', ')}] · crop_guess=${routing.crop_guess} — ${routing.reason}`,
     duration_ms: Date.now() - routerStart,
@@ -185,17 +203,17 @@ export async function runKisanOrchestrator(params: {
       const t0 = Date.now();
       const fallbackUsedRef = { value: false };
       try {
-        const res = await runCropDoctorAgent({
+        const res = await withTimeout(runCropDoctorAgent({
           apiKey: params.apiKey,
           imageBase64: params.imageBase64,
           imageMimeType: params.imageMimeType,
           textQuestion: transcribedQuestion,
           retryOptions: retryOptionsFor('cropDoctor'),
           fallbackUsedRef,
-        });
+        }), hasPhoto ? 14000 : 6000, 'CROP_DOCTOR');
         recordStep({
           agent: 'cropDoctor',
-          model_used: res.fallbackUsed ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen',
+          model_used: res.fallbackUsed ? MODEL_CHAINS.smart[1] : MODEL_CHAINS.smart[0],
           input_summary: `Question + ${hasPhoto ? 'crop photo' : 'no photo'}`,
           output_summary: `${res.crop} (${res.type}, ${Math.round(res.confidence * 100)}% conf, needs_expert=${res.needs_expert})`,
           duration_ms: Date.now() - t0,
@@ -203,8 +221,16 @@ export async function runKisanOrchestrator(params: {
         });
         return res;
       } catch {
-        recordStep({ agent: 'cropDoctor', model_used: 'none', input_summary: 'Crop diagnosis', output_summary: 'Unavailable', duration_ms: Date.now() - t0, fallback_used: true });
-        return null;
+        const local = buildLocalCropDoctorFallback(transcribedQuestion, hasPhoto);
+        recordStep({
+          agent: 'cropDoctor',
+          model_used: 'local-rules',
+          input_summary: `Question + ${hasPhoto ? 'crop photo' : 'no photo'}`,
+          output_summary: `${local.crop} (${local.type}, ${Math.round(local.confidence * 100)}% conf, local triage)`,
+          duration_ms: Date.now() - t0,
+          fallback_used: true,
+        });
+        return local;
       }
     })(),
     (async (): Promise<FieldConditionsResult | null> => {
@@ -260,8 +286,9 @@ export async function runKisanOrchestrator(params: {
   params.onStatus?.('Writing advice...', 'مشورہ لکھا جا رہا ہے...');
   const advisorStart = Date.now();
   let draft: Awaited<ReturnType<typeof runAdvisorAgent>>;
+  let advisorLocalFallback = false;
   try {
-    draft = await withDeadline(runAdvisorAgent({
+    draft = await withTimeout(runAdvisorAgent({
       apiKey: params.apiKey,
       question: transcribedQuestion,
       cropDoctor: cropDoctorResult,
@@ -269,45 +296,41 @@ export async function runKisanOrchestrator(params: {
       weatherUnavailable,
       market: marketResult,
       retryOptions: retryOptionsFor('advisor'),
-    }), 'ADVISOR');
+    }), 7000, 'ADVISOR');
   } catch {
-    const weatherNoteUr = weatherUnavailable
-      ? ' اس وقت موسم کی معلومات دستیاب نہیں ہیں، اس لیے سپرے یا آبپاشی کے وقت کا مشورہ نہیں دیا جا سکتا۔'
-      : '';
-    const weatherNoteEn = weatherUnavailable
-      ? ' Weather data is unavailable right now, so spray or irrigation timing advice cannot be provided.'
-      : '';
-    draft = {
-      whatIsWrongUrdu: cropDoctorResult?.problem || (weatherUnavailable ? 'اس وقت موسم کی معلومات دستیاب نہیں ہیں۔' : 'مزید جانچ درکار ہے۔'),
-      whatToDoUrdu: 'مقامی زرعی ماہر سے مشورہ کریں۔',
-      whenToDoUrdu: weatherUnavailable ? 'اس وقت موسم کی معلومات دستیاب نہیں ہیں۔' : 'آج ہی۔',
-      finalReplyUrdu: `${cropDoctorResult?.problem || 'مسئلہ واضح نہیں۔'} مقامی زرعی ماہر سے مشورہ کریں۔${weatherNoteUr}`,
-      whatIsWrongEnglish: cropDoctorResult?.problem || (weatherUnavailable ? 'Weather data is unavailable right now.' : 'Further inspection needed.'),
-      whatToDoEnglish: 'Consult a local agriculture officer.',
-      whenToDoEnglish: weatherUnavailable ? 'Weather data unavailable right now; check local conditions before scheduling spray or irrigation.' : 'Today.',
-      finalReplyEnglish: `${cropDoctorResult?.problem || 'Issue unclear.'} Consult a local agriculture officer.${weatherNoteEn}`,
-    };
+    advisorLocalFallback = true;
+    draft = buildLocalAdvisorDraft({
+      cropDoctor: cropDoctorResult,
+      fieldConditions: fieldConditionsResult,
+      weatherUnavailable,
+      market: marketResult,
+    });
   }
   recordStep({
     agent: 'advisor',
-    model_used: fallbackFlags.advisor ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen',
+    model_used: advisorLocalFallback
+      ? 'local-rules'
+      : fallbackFlags.advisor
+        ? MODEL_CHAINS.smart[1]
+        : MODEL_CHAINS.smart[0],
     input_summary: `Merged outputs from [${selectedAgents.join(', ')}]${weatherUnavailable ? ' (weather unavailable)' : ''}`,
     output_summary: `Drafted bilingual reply (${draft.finalReplyUrdu.length} chars Urdu, ${draft.finalReplyEnglish.length} chars EN)`,
     duration_ms: Date.now() - advisorStart,
-    fallback_used: Boolean(fallbackFlags.advisor),
+    fallback_used: advisorLocalFallback || Boolean(fallbackFlags.advisor),
   });
 
   // Step 5: Checker (Flash Lite) - skip when high confidence and no weather conflict
   const rainConflict = Boolean(fieldConditionsResult?.available && fieldConditionsResult?.days?.[0] && (fieldConditionsResult.days[0].rainChancePct >= 40 || fieldConditionsResult.days[0].windKmh >= 18));
-  const canSkipChecker = Boolean(!weatherUnavailable && cropDoctorResult && cropDoctorResult.confidence > 0.8 && !rainConflict);
+  const usedDeterministicDraft = Boolean(advisorLocalFallback || cropDoctorResult?.fallbackUsed);
+  const canSkipChecker = usedDeterministicDraft || Boolean(!weatherUnavailable && cropDoctorResult && cropDoctorResult.confidence > 0.8 && !rainConflict);
   const checkerStart = Date.now();
   let checked: Awaited<ReturnType<typeof runCheckerAgent>>;
   if (canSkipChecker) {
     checked = { approved: true, issues: [], corrected_reply: draft.finalReplyUrdu, rewritten: false, issuesFound: [], ...draft };
-    recordStep({ agent: 'checker', model_used: 'skipped', input_summary: 'High confidence, no weather conflict', output_summary: 'Checker skipped for latency', duration_ms: Date.now() - checkerStart, fallback_used: false });
+    recordStep({ agent: 'checker', model_used: 'skipped', input_summary: usedDeterministicDraft ? 'Deterministic reply already conservative' : 'High confidence, no weather conflict', output_summary: 'Checker skipped for latency', duration_ms: Date.now() - checkerStart, fallback_used: false });
   } else {
     try {
-      checked = await withDeadline(runCheckerAgent({
+      checked = await withTimeout(runCheckerAgent({
         apiKey: params.apiKey,
         draft,
         cropDoctor: cropDoctorResult,
@@ -315,10 +338,10 @@ export async function runKisanOrchestrator(params: {
         weatherUnavailable,
         market: marketResult,
         retryOptions: retryOptionsFor('checker'),
-      }), 'CHECKER');
+      }), 4000, 'CHECKER');
       recordStep({
         agent: 'checker',
-        model_used: 'gemini-3.1-flash-lite',
+        model_used: MODEL_CHAINS.fast[0],
         input_summary: 'Reviewed draft against weather, safety & confidence rules',
         output_summary: checked.approved ? 'Approved draft' : `Rejected (${checked.issues.join('; ') || 'adjusted'})`,
         duration_ms: Date.now() - checkerStart,
@@ -326,7 +349,7 @@ export async function runKisanOrchestrator(params: {
       });
     } catch {
       checked = { approved: true, issues: [], corrected_reply: draft.finalReplyUrdu, rewritten: false, issuesFound: [], ...draft };
-      recordStep({ agent: 'checker', model_used: 'gemini-3.1-flash-lite', input_summary: 'Checker timed out', output_summary: 'Used draft due to timeout', duration_ms: Date.now() - checkerStart, fallback_used: true });
+      recordStep({ agent: 'checker', model_used: MODEL_CHAINS.fast[0], input_summary: 'Checker timed out', output_summary: 'Used draft due to timeout', duration_ms: Date.now() - checkerStart, fallback_used: true });
     }
   }
 
