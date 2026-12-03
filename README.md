@@ -2,10 +2,10 @@
 
 **An AI agent team that helps Pakistani farmers diagnose crop problems by voice and photo, in Urdu.**
 
-Built for the **DevFest Pakistan 2026 Buildathon** (Theme: *Agents of Change*) by ** Changes Agent**.
+Built for the **DevFest Pakistan 2026 Buildathon** (Theme: *Agents of Change*) by **Changes Agent**.
 
 - 🔗 **Live app:** https://kisan-saathi-eosin.vercel.app
-- 🎥 **Demo video:** [VIDEO LINK]
+- 🎥 **Demo video:** _Add the demo video link before submitting._
 - 💻 **Repository:** [https://github.com/nazeer-ahmed-cs/Kisan-Saathi]
 
 ---
@@ -86,7 +86,7 @@ Every result includes a collapsible trace showing which agents ran, what each pr
 - 🔊 **Spoken Urdu reply** (Play Reply button)
 - 🌐 **Urdu / English / Both** language toggle
 - 🗂️ **Consultation history** saved per farmer in Firestore (guest sign-in, or Google sign-in)
-- 🔁 **Resilient to load**: retries with backoff, per-call timeouts, an overall time cap, and automatic fallback to a lighter Gemini model, with a friendly "server is busy, retrying" message
+- 🔁 **Resilient to load**: retries with backoff, per-call timeouts, an overall time cap, automatic failover across Gemini models, and safe rule-based fallbacks so a busy model never blocks the farmer
 
 ## Tech stack
 
@@ -99,14 +99,14 @@ Every result includes a collapsible trace showing which agents ran, what each pr
 
 ## Google Cloud credits usage
 
-Google Cloud credits were redeemed and used for **Gemini API calls** (audio transcription, crop-photo analysis, agent reasoning and Urdu response generation). Redemption and usage screenshots are in [`/credits-proof`](./credits-proof).
+Google Cloud credits were redeemed and used for **Gemini API calls** (audio transcription, crop-photo analysis, agent reasoning and Urdu response generation). Redemption and usage screenshots are in [`/credits-proof`](./credits-proof). Add the final screenshots there before submitting.
 
 ## Run it locally
 
 **Prerequisites:** Node.js 20+, a Gemini API key, and a Firebase project.
 
 ```bash
-git clone [PASTE GITHUB LINK]
+git clone https://github.com/nazeer-ahmed-cs/Kisan-Saathi.git
 cd kisan-saathi
 npm install
 cp .env.example .env     # then fill in the values below
@@ -162,5 +162,6 @@ firestore.rules       Per-user Firestore security rules
 
 | Name | Role |
 |---|---|
- NAZEER AHMED
+| Nazeer Ahmed | Team lead, full-stack and AI agents |
+
 Built for DevFest Pakistan 2026 Buildathon, organised by Google Developer Group Live Pakistan.
