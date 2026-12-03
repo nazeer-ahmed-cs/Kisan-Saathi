@@ -100,8 +100,8 @@ export function CropPhotoCard({
   };
 
   return (
-    <section className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6">
-      <div className="mb-4">
+    <section className="w-full min-w-0 bg-white border border-[#DCE3D7] rounded-3xl p-4 sm:p-6">
+      <div className="mb-4 min-w-0">
         <h2 className="text-lg sm:text-xl font-bold text-[#142017]">
           {t('۲. فصل کی تصویر شامل کریں (اختیاری)', '2. Add Crop Photo (Optional)')}
         </h2>
@@ -135,15 +135,15 @@ export function CropPhotoCard({
 
       {!cropImage ? (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
             <button
               type="button"
               disabled={disabled}
               onClick={() => cameraInputRef.current?.click()}
-              className="min-h-[68px] px-5 py-3.5 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] text-[#124E2A] font-bold flex items-center justify-center gap-3 hover:bg-[#E2EFE0] active:scale-[0.99] transition-all disabled:opacity-50"
+              className="min-w-0 min-h-[68px] px-5 py-3.5 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] text-[#124E2A] font-bold flex items-center justify-center gap-3 hover:bg-[#E2EFE0] active:scale-[0.99] transition-all disabled:opacity-50"
             >
               <Camera className="w-6 h-6 shrink-0" />
-              <span className="text-start">
+              <span className="text-start min-w-0">
                 {showUr && <span className="block text-base">کیمرہ سے تصویر لیں</span>}
                 {showEn && (
                   <span className={`block ${showUr ? 'text-xs text-[#157A3D]' : 'text-base'}`}>
@@ -156,10 +156,10 @@ export function CropPhotoCard({
               type="button"
               disabled={disabled}
               onClick={() => galleryInputRef.current?.click()}
-              className="min-h-[68px] px-5 py-3.5 rounded-2xl bg-[#F7F9F6] border border-[#DCE3D7] text-[#142017] font-bold flex items-center justify-center gap-3 hover:bg-[#EEF2EB] active:scale-[0.99] transition-all disabled:opacity-50"
+              className="min-w-0 min-h-[68px] px-5 py-3.5 rounded-2xl bg-[#F7F9F6] border border-[#DCE3D7] text-[#142017] font-bold flex items-center justify-center gap-3 hover:bg-[#EEF2EB] active:scale-[0.99] transition-all disabled:opacity-50"
             >
               <ImagePlus className="w-6 h-6 shrink-0" />
-              <span className="text-start">
+              <span className="text-start min-w-0">
                 {showUr && <span className="block text-base">گیلری سے منتخب کریں</span>}
                 {showEn && (
                   <span className={`block ${showUr ? 'text-xs text-[#4A594E]' : 'text-base'}`}>
@@ -170,8 +170,8 @@ export function CropPhotoCard({
             </button>
           </div>
 
-          <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-[#F8FAF6] border border-[#E5EBE1]">
-            <div className="w-20 h-16 rounded-xl overflow-hidden shrink-0 bg-[#E6EDE2] flex items-center justify-center">
+          <div className="flex items-center gap-3.5 sm:gap-4 p-3.5 rounded-2xl bg-[#F8FAF6] border border-[#E5EBE1] min-w-0">
+            <div className="w-16 h-16 sm:w-20 sm:h-16 rounded-xl overflow-hidden shrink-0 bg-[#E6EDE2] flex items-center justify-center">
               {!guideImgFailed ? (
                 <img
                   src="/src/assets/images/crop_photo_guide_1796054607408.jpg"
@@ -184,7 +184,7 @@ export function CropPhotoCard({
                 <Camera className="w-6 h-6 text-[#157A3D]" />
               )}
             </div>
-            <div className="text-xs sm:text-sm text-[#4A594E] leading-relaxed space-y-0.5">
+            <div className="min-w-0 flex-1 text-xs sm:text-sm text-[#4A594E] leading-relaxed space-y-0.5 break-words">
               {showUr && (
                 <p>
                   <strong className="text-[#142017] font-bold">واضح تصویر کا طریقہ:</strong>{' '}
@@ -201,7 +201,7 @@ export function CropPhotoCard({
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3 min-w-0">
           <div className="relative rounded-2xl overflow-hidden border border-[#DCE3D7] bg-[#F3F6F0]">
             <img
               src={cropImage.previewUrl}
@@ -210,23 +210,23 @@ export function CropPhotoCard({
               className="w-full max-h-72 object-cover"
             />
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
             <button
               type="button"
               disabled={disabled}
               onClick={() => galleryInputRef.current?.click()}
-              className="flex-1 min-h-[52px] px-4 py-3 rounded-2xl border border-[#DCE3D7] bg-white text-[#142017] text-sm font-bold hover:bg-[#F3F6F0] flex items-center justify-center gap-2 whitespace-nowrap"
+              className="flex-1 min-w-[140px] min-h-[48px] px-4 py-3 rounded-2xl border border-[#DCE3D7] bg-white text-[#142017] text-sm font-bold hover:bg-[#F3F6F0] flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <ImagePlus className="w-4 h-4" />
+              <ImagePlus className="w-4 h-4 shrink-0" />
               <span>{t('تصویر تبدیل کریں', 'Change Photo')}</span>
             </button>
             <button
               type="button"
               disabled={disabled}
               onClick={() => onImageChange(null)}
-              className="min-h-[52px] px-5 py-3 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] text-sm font-bold hover:bg-[#FEE2E2] flex items-center justify-center gap-2 whitespace-nowrap"
+              className="min-h-[48px] px-5 py-3 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] text-sm font-bold hover:bg-[#FEE2E2] flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-4 h-4 shrink-0" />
               <span>{t('ہٹائیں', 'Remove')}</span>
             </button>
           </div>

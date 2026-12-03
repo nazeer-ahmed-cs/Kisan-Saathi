@@ -19,6 +19,7 @@ import {
 import { fetchOrGetCachedTtsUrl, getCachedTtsUrl } from '../lib/ttsPlayer';
 import { pickLang, useLanguage, type LanguageMode } from '../lib/i18n';
 import type { DiagnosisResponse, ProblemType } from '../types/consultation';
+import { SafeMarkdown } from './SafeMarkdown';
 
 interface DiagnosisResultCardProps {
   diagnosis: DiagnosisResponse;
@@ -225,16 +226,16 @@ export function DiagnosisResultCard({
   return (
     <section
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 space-y-5 shadow-sm"
+      className="w-full min-w-0 bg-white border border-[#DCE3D7] rounded-3xl p-4 sm:p-6 space-y-5 shadow-sm"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-[#142017]">
+      <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg sm:text-xl font-bold text-[#142017] break-words">
             {t('کسان ساتھی کا مشورہ', 'Kisan Saathi Advice')}
           </h2>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-[#4A594E] mt-0.5">
-            <span className="font-bold text-[#142017]">{cropDisplay}</span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#4A594E] mt-0.5 min-w-0">
+            <span className="font-bold text-[#142017] break-words">{cropDisplay}</span>
             {cropDoc && !unsupportedCrop && (
               <>
                 <span aria-hidden="true">·</span>
@@ -248,13 +249,13 @@ export function DiagnosisResultCard({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
           <button
             type="button"
             disabled={isLoadingAudio}
             onClick={() => void handlePlayReply()}
             aria-label={t('جواب سنیں', 'Play reply')}
-            className={`min-h-[56px] px-5 py-2.5 rounded-2xl font-bold flex items-center gap-2.5 transition-colors whitespace-nowrap shrink-0 ${
+            className={`min-h-[48px] sm:min-h-[52px] max-w-full px-4 sm:px-5 py-2.5 rounded-2xl font-bold flex items-center gap-2.5 transition-colors shrink-0 ${
               isPlaying
                 ? 'bg-[#B91C1C] hover:bg-[#991B1B] text-white'
                 : 'bg-[#157A3D] hover:bg-[#106130] text-white'
@@ -267,7 +268,7 @@ export function DiagnosisResultCard({
             ) : (
               <Volume2 className="w-5 h-5 shrink-0" />
             )}
-            <span className="text-start">
+            <span className="text-start min-w-0">
               {showUr && (
                 <span className="block text-sm sm:text-base leading-tight">
                   {isLoadingAudio
@@ -300,10 +301,10 @@ export function DiagnosisResultCard({
           <button
             type="button"
             onClick={onAskFollowUp}
-            className="min-h-[56px] px-4 py-2.5 rounded-2xl border border-[#DCE3D7] bg-[#F7F9F6] text-[#142017] font-bold flex items-center gap-2 hover:bg-[#EEF2EB] transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[48px] sm:min-h-[52px] max-w-full px-4 py-2.5 rounded-2xl border border-[#DCE3D7] bg-[#F7F9F6] text-[#142017] font-bold flex items-center gap-2 hover:bg-[#EEF2EB] transition-colors shrink-0"
           >
             <MessageSquare className="w-5 h-5 text-[#157A3D] shrink-0" />
-            <span className="text-start">
+            <span className="text-start min-w-0">
               {showUr && <span className="block text-sm leading-tight">مزید سوال پوچھیں</span>}
               {showEn && (
                 <span
@@ -334,67 +335,67 @@ export function DiagnosisResultCard({
 
       {/* Clear Card for Unsupported or Unknown Crop */}
       {unsupportedCrop && (
-        <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 sm:p-5 space-y-3.5 text-[#78350F]">
-          <div className="flex items-start gap-3">
+        <div className="min-w-0 rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 sm:p-5 space-y-3.5 text-[#78350F]">
+          <div className="flex items-start gap-3 min-w-0">
             <Sprout className="w-6 h-6 text-[#B45309] shrink-0 mt-0.5" />
-            <div className="space-y-1 min-w-0">
-              <h3 className="text-base sm:text-lg font-bold text-[#78350F]">
+            <div className="space-y-1 min-w-0 flex-1">
+              <h3 className="text-base sm:text-lg font-bold text-[#78350F] break-words">
                 {t(
                   'فصل کی شناخت نہیں ہو سکی یا معاون فصلوں سے باہر ہے',
                   'Crop Outside Supported List or Photo Unclear'
                 )}
               </h3>
               {specificUnsupportedName && (
-                <p className="text-xs font-semibold text-[#92400E]">
+                <p className="text-xs font-semibold text-[#92400E] break-words">
                   {t('پہچانی گئی فصل', 'Detected', ' / ')}: {specificUnsupportedName}
                 </p>
               )}
             </div>
           </div>
 
-          <ul className="space-y-2.5 text-sm leading-relaxed">
-            <li className="flex items-start gap-2.5">
+          <ul className="space-y-2.5 text-sm leading-relaxed min-w-0">
+            <li className="flex items-start gap-2.5 min-w-0">
               <Sprout className="w-4 h-4 text-[#B45309] shrink-0 mt-1" />
-              <div className="space-y-0.5 min-w-0">
+              <div className="space-y-0.5 min-w-0 flex-1">
                 {showUr && (
-                  <p dir="rtl" lang="ur" className="font-urdu text-right font-medium text-[#142017]">
+                  <p dir="rtl" lang="ur" className="font-urdu text-right font-medium text-[#142017] break-words">
                     کسان ساتھی فی الحال صرف <strong>گندم، کپاس، دھان اور آم</strong> کی فصلوں کی تشخیص کرتا ہے۔
                   </p>
                 )}
                 {showEn && (
-                  <p dir="ltr" className="text-start text-[#78350F]">
+                  <p dir="ltr" className="text-start text-[#78350F] break-words">
                     Kisan Saathi currently supports <strong>Wheat, Cotton, Rice, and Mango</strong> only.
                   </p>
                 )}
               </div>
             </li>
 
-            <li className="flex items-start gap-2.5">
+            <li className="flex items-start gap-2.5 min-w-0">
               <Camera className="w-4 h-4 text-[#B45309] shrink-0 mt-1" />
-              <div className="space-y-0.5 min-w-0">
+              <div className="space-y-0.5 min-w-0 flex-1">
                 {showUr && (
-                  <p dir="rtl" lang="ur" className="font-urdu text-right font-medium text-[#142017]">
+                  <p dir="rtl" lang="ur" className="font-urdu text-right font-medium text-[#142017] break-words">
                     اگر آپ کی فصل ان میں سے ہے تو دن کی روشنی میں متاثرہ پتے کے بالکل قریب سے صاف تصویر دوبارہ لیں۔
                   </p>
                 )}
                 {showEn && (
-                  <p dir="ltr" className="text-start text-[#78350F]">
+                  <p dir="ltr" className="text-start text-[#78350F] break-words">
                     If checking one of these crops, retake the photo in bright daylight close to the affected leaf.
                   </p>
                 )}
               </div>
             </li>
 
-            <li className="flex items-start gap-2.5">
+            <li className="flex items-start gap-2.5 min-w-0">
               <ShieldAlert className="w-4 h-4 text-[#B45309] shrink-0 mt-1" />
-              <div className="space-y-0.5 min-w-0">
+              <div className="space-y-0.5 min-w-0 flex-1">
                 {showUr && (
-                  <p dir="rtl" lang="ur" className="font-urdu text-right font-medium text-[#142017]">
+                  <p dir="rtl" lang="ur" className="font-urdu text-right font-medium text-[#142017] break-words">
                     درست جانچ اور محفوظ علاج کے لیے اپنے مقامی محکمہ زراعت کے آفیسر سے مشورہ ضرور کریں۔
                   </p>
                 )}
                 {showEn && (
-                  <p dir="ltr" className="text-start text-[#78350F]">
+                  <p dir="ltr" className="text-start text-[#78350F] break-words">
                     For accurate inspection and safe treatment guidance, please consult your local agriculture officer.
                   </p>
                 )}
@@ -405,14 +406,14 @@ export function DiagnosisResultCard({
       )}
 
       {/* Final Checked Advice (Urdu &/or English per selected language mode) */}
-      <div className="rounded-2xl bg-[#F4F8F2] border border-[#C9DBC4] p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0 rounded-2xl bg-[#F4F8F2] border border-[#C9DBC4] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <h3 className={`text-base font-bold text-[#0F5C2E] ${showUr ? 'font-urdu' : ''}`}>
             {t('آسان اردو مشورہ', 'Simple Farm Advice')}
           </h3>
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F5C2E]">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F5C2E] min-w-0">
             <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>
+            <span className="break-words">
               {checkerRejected
                 ? t('حفاظتی جانچ نے جواب درست کیا', 'Safety check corrected reply')
                 : diagnosis.checkerRewritten
@@ -423,61 +424,69 @@ export function DiagnosisResultCard({
         </div>
 
         {showUr && (
-          <p dir="rtl" lang="ur" className="text-base sm:text-lg font-medium text-[#142017] font-urdu text-right">
-            {displayedUrduReply}
-          </p>
+          <SafeMarkdown
+            text={displayedUrduReply}
+            className="text-base sm:text-lg font-medium text-[#142017] font-urdu"
+          />
         )}
 
         {showEn && diagnosis.finalReplyEnglish && (
-          <p dir="ltr" className="text-sm sm:text-base font-medium text-[#142017] text-start leading-relaxed">
-            {diagnosis.finalReplyEnglish}
-          </p>
+          <SafeMarkdown
+            text={diagnosis.finalReplyEnglish}
+            className="text-sm sm:text-base font-medium text-[#142017]"
+          />
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#DCE6D8]">
-          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5 space-y-1.5">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-[#DCE6D8] min-w-0">
+          <div className="min-w-0 bg-white rounded-xl border border-[#DCE6D8] p-3.5 space-y-1.5">
             <span className="block text-xs font-bold text-[#4A594E]">
               {t('۱. مسئلہ', '1. What is wrong')}
             </span>
             {showUr && (
-              <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
-                {diagnosis.whatIsWrongUrdu}
-              </p>
+              <SafeMarkdown
+                text={diagnosis.whatIsWrongUrdu}
+                className="text-sm text-[#142017] font-urdu"
+              />
             )}
             {showEn && (diagnosis.whatIsWrongEnglish || diagnosis.problem) && (
-              <p dir="ltr" className="text-xs sm:text-sm text-[#2F4034] text-start leading-relaxed">
-                {diagnosis.whatIsWrongEnglish || diagnosis.problem}
-              </p>
+              <SafeMarkdown
+                text={diagnosis.whatIsWrongEnglish || diagnosis.problem}
+                className="text-xs sm:text-sm text-[#2F4034]"
+              />
             )}
           </div>
-          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5 space-y-1.5">
+          <div className="min-w-0 bg-white rounded-xl border border-[#DCE6D8] p-3.5 space-y-1.5">
             <span className="block text-xs font-bold text-[#4A594E]">
               {t('۲. کیا کریں', '2. What to do')}
             </span>
             {showUr && (
-              <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
-                {diagnosis.whatToDoUrdu}
-              </p>
+              <SafeMarkdown
+                text={diagnosis.whatToDoUrdu}
+                className="text-sm text-[#142017] font-urdu"
+              />
             )}
             {showEn && (diagnosis.whatToDoEnglish || diagnosis.recommended_actions[0]) && (
-              <p dir="ltr" className="text-xs sm:text-sm text-[#2F4034] text-start leading-relaxed">
-                {diagnosis.whatToDoEnglish || diagnosis.recommended_actions[0]}
-              </p>
+              <SafeMarkdown
+                text={diagnosis.whatToDoEnglish || diagnosis.recommended_actions[0]}
+                className="text-xs sm:text-sm text-[#2F4034]"
+              />
             )}
           </div>
-          <div className="bg-white rounded-xl border border-[#DCE6D8] p-3.5 space-y-1.5">
+          <div className="min-w-0 bg-white rounded-xl border border-[#DCE6D8] p-3.5 space-y-1.5">
             <span className="block text-xs font-bold text-[#4A594E]">
               {t('۳. کب کریں', '3. When to act')}
             </span>
             {showUr && (
-              <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
-                {diagnosis.whenToDoUrdu}
-              </p>
+              <SafeMarkdown
+                text={diagnosis.whenToDoUrdu}
+                className="text-sm text-[#142017] font-urdu"
+              />
             )}
             {showEn && diagnosis.whenToDoEnglish && (
-              <p dir="ltr" className="text-xs sm:text-sm text-[#2F4034] text-start leading-relaxed">
-                {diagnosis.whenToDoEnglish}
-              </p>
+              <SafeMarkdown
+                text={diagnosis.whenToDoEnglish}
+                className="text-xs sm:text-sm text-[#2F4034]"
+              />
             )}
           </div>
         </div>
@@ -485,16 +494,16 @@ export function DiagnosisResultCard({
 
       {/* Crop Doctor Confidence Bar & Structured Details (when cropDoctor was invoked) */}
       {cropDoc && conf && ConfIcon && (
-        <div className="space-y-4">
-          <div className={`border rounded-2xl p-4 ${conf.container}`}>
-            <div className="flex items-center justify-between gap-3 mb-2">
-              <div className="flex items-center gap-2 font-bold text-sm sm:text-base">
+        <div className="space-y-4 min-w-0">
+          <div className={`border rounded-2xl p-4 min-w-0 ${conf.container}`}>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-2 min-w-0">
+              <div className="flex items-center gap-2 font-bold text-sm sm:text-base min-w-0">
                 <ConfIcon className="w-5 h-5 shrink-0" />
-                <span>
+                <span className="break-words">
                   {t('اعتماد', 'Confidence', ' / ')}: {conf.label}
                 </span>
               </div>
-              <span dir="ltr" className="tabular-nums font-bold text-base">
+              <span dir="ltr" className="tabular-nums font-bold text-base shrink-0">
                 {conf.pct}%
               </span>
             </div>
@@ -514,19 +523,19 @@ export function DiagnosisResultCard({
           </div>
 
           {(diagnosis.cropDoctorFallbackUsed || cropDoc.fallbackUsed) && (
-            <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 flex items-start gap-3 text-sm text-[#78350F] leading-relaxed">
+            <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 flex items-start gap-3 text-sm text-[#78350F] leading-relaxed min-w-0">
               <AlertCircle className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0 flex-1">
                 <strong className="font-bold block">
                   {t('فال بیک ماڈل استعمال ہوا', 'Fallback Model Used')}
                 </strong>
                 {showUr && (
-                  <p>
+                  <p dir="auto" className="font-urdu break-words">
                     یہ تشخیص فال بیک ماڈل سے کی گئی ہے، اس لیے اعتماد کم ہو سکتا ہے۔ مقامی زرعی آفیسر سے تصدیق ضرور کریں۔
                   </p>
                 )}
                 {showEn && (
-                  <p dir={isRtl ? 'ltr' : undefined} className="text-xs text-[#92400E] text-start">
+                  <p dir="auto" className="text-xs text-[#92400E] break-words">
                     This diagnosis used a fallback model, so confidence may be lower. Please confirm with your local agriculture officer.
                   </p>
                 )}
@@ -535,19 +544,19 @@ export function DiagnosisResultCard({
           )}
 
           {cropDoc.needs_expert && !unsupportedCrop && (
-            <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 flex items-start gap-3 text-sm text-[#78350F] leading-relaxed">
+            <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 flex items-start gap-3 text-sm text-[#78350F] leading-relaxed min-w-0">
               <ShieldAlert className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0 flex-1">
                 <strong className="font-bold block">
                   {t('مقامی محکمہ زراعت کے آفیسر سے معائنہ کروائیں', 'Consult Local Agriculture Officer')}
                 </strong>
                 {showUr && (
-                  <p>
+                  <p dir="auto" className="font-urdu break-words">
                     تصویر واضح نہ ہونے یا براہِ راست جانچ کی ضرورت کے باعث کسی بھی دوائی یا سپرے سے پہلے مقامی زرعی آفیسر سے مشورہ ضرور کریں۔
                   </p>
                 )}
                 {showEn && (
-                  <p dir={isRtl ? 'ltr' : undefined} className="text-xs text-[#92400E] text-start">
+                  <p dir="auto" className="text-xs text-[#92400E] break-words">
                     Photo may be unclear or crop requires in-person inspection. Confirm treatment with your local agriculture officer before spraying.
                   </p>
                 )}
@@ -555,47 +564,47 @@ export function DiagnosisResultCard({
             </div>
           )}
 
-          <div className="border-b border-[#E8EDE4] pb-4">
+          <div className="border-b border-[#E8EDE4] pb-4 min-w-0">
             <h3 className="text-xs font-bold text-[#4A594E] mb-1">
               {t('فصل ڈاکٹر کی رپورٹ', 'Crop Doctor Report')}
             </h3>
-            <p dir="auto" className="text-base font-medium text-[#142017] leading-relaxed">
-              {cropDoc.problem}
-            </p>
+            <SafeMarkdown text={cropDoc.problem} className="text-base font-medium text-[#142017]" />
           </div>
 
-          <div className="border-b border-[#E8EDE4] pb-4">
+          <div className="border-b border-[#E8EDE4] pb-4 min-w-0">
             <h3 className="text-xs font-bold text-[#4A594E] mb-2">
               {t('دیکھی گئی علامات', 'Symptoms Seen')}
             </h3>
-            <ul className="space-y-1.5">
+            <ul className="space-y-1.5 min-w-0">
               {cropDoc.symptoms_seen.map((symptom, idx) => (
                 <li
                   key={idx}
-                  className="text-sm sm:text-base text-[#142017] flex items-start gap-2.5 leading-relaxed"
+                  className="text-sm sm:text-base text-[#142017] flex items-start gap-2.5 leading-relaxed min-w-0"
                 >
-                  <span className="text-[#157A3D] font-bold" aria-hidden="true">
+                  <span className="text-[#157A3D] font-bold shrink-0" aria-hidden="true">
                     •
                   </span>
-                  <span dir="auto">{symptom}</span>
+                  <div className="min-w-0 flex-1">
+                    <SafeMarkdown text={symptom} />
+                  </div>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <h3 className="text-base font-bold text-[#142017] mb-3">
               {t('تجویز کردہ اقدامات', 'Recommended Actions')}
             </h3>
-            <ol className="space-y-2.5">
+            <ol className="space-y-2.5 min-w-0">
               {cropDoc.recommended_actions.map((action, index) => (
-                <li key={index} className="flex items-start gap-3">
+                <li key={index} className="flex items-start gap-3 min-w-0">
                   <span className="w-7 h-7 rounded-full bg-[#157A3D] text-white tabular-nums text-sm font-bold flex items-center justify-center shrink-0 mt-0.5">
                     {index + 1}
                   </span>
-                  <span dir="auto" className="text-sm sm:text-base text-[#142017] leading-relaxed">
-                    {action}
-                  </span>
+                  <div className="min-w-0 flex-1 text-sm sm:text-base text-[#142017]">
+                    <SafeMarkdown text={action} />
+                  </div>
                 </li>
               ))}
             </ol>
@@ -604,28 +613,26 @@ export function DiagnosisResultCard({
       )}
 
       {/* Transcribed Question */}
-      <div className="border-t border-[#E8EDE4] pt-4">
+      <div className="border-t border-[#E8EDE4] pt-4 min-w-0">
         <h3 className="text-xs font-bold text-[#4A594E] mb-1">
           {t('سمجھا گیا سوال', 'Understood Question')}
         </h3>
-        <p dir="auto" className="text-sm sm:text-base text-[#142017] leading-relaxed">
-          {diagnosis.question}
-        </p>
+        <SafeMarkdown text={diagnosis.question} className="text-sm sm:text-base text-[#142017]" />
       </div>
 
       {/* Collapsible "How Kisan Saathi decided" Trace Panel */}
-      <div className="border border-[#DCE3D7] rounded-2xl overflow-hidden bg-[#FAFBF9]">
+      <div className="border border-[#DCE3D7] rounded-2xl overflow-hidden bg-[#FAFBF9] min-w-0">
         <button
           type="button"
           aria-expanded={showTrace}
           onClick={() => setShowTrace((v) => !v)}
-          className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-start hover:bg-[#F1F5EE] transition-colors"
+          className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-start hover:bg-[#F1F5EE] transition-colors min-w-0"
         >
-          <div>
-            <span className="text-sm font-bold text-[#142017] block">
+          <div className="min-w-0 flex-1">
+            <span className="text-sm font-bold text-[#142017] block break-words">
               {t('کسان ساتھی نے فیصلہ کیسے کیا', 'How Kisan Saathi Decided')}
             </span>
-            <span className="text-xs text-[#4A594E] tabular-nums">
+            <span className="text-xs text-[#4A594E] tabular-nums break-words">
               {diagnosis.agentTrace.length} {t('ایجنٹ مراحل', 'agent steps', ' / ')} ·{' '}
               {diagnosis.totalDurationMs} ms
             </span>
@@ -638,18 +645,18 @@ export function DiagnosisResultCard({
         </button>
 
         {showTrace && (
-          <div className="border-t border-[#DCE3D7] divide-y divide-[#E8EDE4] bg-white">
+          <div className="border-t border-[#DCE3D7] divide-y divide-[#E8EDE4] bg-white min-w-0">
             {diagnosis.agentTrace.map((step, index) => {
               const agentPair = AGENT_PAIRS[step.agent];
               const agentName = agentPair ? t(agentPair[0], agentPair[1]) : step.agent;
               return (
-                <div key={`${step.agent}-${index}`} className="p-4 space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
+                <div key={`${step.agent}-${index}`} className="p-4 space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <span className="text-sm font-bold text-[#157A3D]">
                         {index + 1}. {agentName}
                       </span>
-                      <span className="inline-flex items-center rounded-full bg-[#EEF5EB] border border-[#C6DBC0] px-2 py-0.5 text-[10px] font-bold text-[#124E2A]">
+                      <span className="inline-flex items-center rounded-full bg-[#EEF5EB] border border-[#C6DBC0] px-2 py-0.5 text-[10px] font-bold text-[#124E2A] break-all">
                         {step.model_used}
                       </span>
                       {step.fallback_used && (
@@ -658,15 +665,15 @@ export function DiagnosisResultCard({
                         </span>
                       )}
                     </div>
-                    <span dir="ltr" className={`text-xs font-semibold tabular-nums ${step.duration_ms > 4000 ? 'text-[#B45309]' : 'text-[#4A594E]'}`}>
+                    <span dir="ltr" className={`text-xs font-semibold tabular-nums shrink-0 ${step.duration_ms > 4000 ? 'text-[#B45309]' : 'text-[#4A594E]'}`}>
                       {step.duration_ms} ms{step.duration_ms > 4000 ? ' • slow' : ''}
                     </span>
                   </div>
-                  <p className="text-xs text-[#4A594E]">
+                  <p className="text-xs text-[#4A594E] break-words [overflow-wrap:anywhere]">
                     <strong className="text-[#142017]">{t('ان پٹ', 'Input', ' / ')}: </strong>
                     <span dir="auto">{step.input_summary}</span>
                   </p>
-                  <p className="text-xs text-[#4A594E]">
+                  <p className="text-xs text-[#4A594E] break-words [overflow-wrap:anywhere]">
                     <strong className="text-[#142017]">{t('نتیجہ', 'Output', ' / ')}: </strong>
                     <span dir="auto">{step.output_summary}</span>
                   </p>
@@ -678,22 +685,22 @@ export function DiagnosisResultCard({
       </div>
 
       {/* Firestore Save Status */}
-      <div className="pt-2 border-t border-[#E8EDE4]">
+      <div className="pt-2 border-t border-[#E8EDE4] min-w-0">
         {isSaving ? (
           <div className="flex items-center gap-2 text-sm text-[#4A594E] py-2">
-            <Loader2 className="w-4 h-4 animate-spin text-[#157A3D]" />
+            <Loader2 className="w-4 h-4 animate-spin text-[#157A3D] shrink-0" />
             <span>{t('محفوظ ہو رہا ہے...', 'Saving to your farm history...')}</span>
           </div>
         ) : isSaved ? (
           <div className="flex items-center gap-2 text-sm font-bold text-[#0F5C2E] py-1">
-            <BookmarkCheck className="w-5 h-5" />
+            <BookmarkCheck className="w-5 h-5 shrink-0" />
             <span>{t('آپ کے ریکارڈ میں محفوظ ہو گیا', 'Saved to your farm history')}</span>
           </div>
         ) : !isSignedIn ? (
           <button
             type="button"
             onClick={onSignInAndSave}
-            className="w-full min-h-[56px] px-5 py-3 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] text-[#124E2A] font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 hover:bg-[#E2EFE0] transition-colors"
+            className="w-full min-h-[52px] px-5 py-3 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] text-[#124E2A] font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 hover:bg-[#E2EFE0] transition-colors"
           >
             <LogIn className="w-5 h-5 shrink-0" />
             <span>{t('محفوظ کرنے کے لیے گوگل لاگ ان کریں', 'Sign in with Google to save')}</span>
@@ -701,7 +708,7 @@ export function DiagnosisResultCard({
         ) : null}
 
         {saveError && (
-          <p className="mt-2 text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-3.5 py-2.5">
+          <p className="mt-2 text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-3.5 py-2.5 break-words">
             {saveError}
           </p>
         )}

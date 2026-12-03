@@ -171,14 +171,14 @@ export function FieldConditionsCard({ onLocationResolved }: FieldConditionsCardP
   return (
     <section
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="bg-white border border-[#DCE3D7] rounded-3xl p-4 sm:p-5"
+      className="w-full min-w-0 bg-white border border-[#DCE3D7] rounded-3xl p-4 sm:p-5"
     >
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2.5 min-w-0">
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
-          className="min-w-0 flex-1 flex items-center gap-3 text-start"
+          className="min-w-0 min-h-[44px] flex-1 flex items-center gap-3 text-start"
         >
           <span
             className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
@@ -300,7 +300,7 @@ export function FieldConditionsCard({ onLocationResolved }: FieldConditionsCardP
             </div>
           ) : data && data.days.length > 0 ? (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2.5 min-w-0">
                 {data.days.map((day, idx) => (
                   <div
                     key={day.date}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bot, Loader2, RotateCcw, Send, User as UserIcon } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 import type { DiagnosisResponse } from '../types/consultation';
+import { SafeMarkdown } from './SafeMarkdown';
 
 export interface ChatMessage {
   id: string;
@@ -46,10 +47,19 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
   const [chatError, setChatError] = useState<string | null>(null);
   const [useDiagnosisContext, setUseDiagnosisContext] = useState(true);
 
+  const threadContainerRef = useRef<HTMLDivElement | null>(null);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    const container = threadContainerRef.current;
+    if (container) {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: isStreaming ? 'auto' : 'smooth',
+      });
+    } else {
+      threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }, [messages, isStreaming]);
 
   const sendMessage = async (textToSend: string) => {
@@ -218,14 +228,14 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
   return (
     <section
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 flex flex-col gap-4"
+      className="w-full min-w-0 bg-white border border-[#DCE3D7] rounded-3xl p-4 sm:p-6 flex flex-col gap-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg sm:text-xl font-bold text-[#142017]">
+      <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg sm:text-xl font-bold text-[#142017] break-words">
             {t('زرعی مشیر چیٹ', 'Ask Kisan Saathi')}
           </h2>
-          <p className="text-xs sm:text-sm text-[#4A594E] mt-0.5">
+          <p className="text-xs sm:text-sm text-[#4A594E] mt-0.5 break-words">
             {t(
               'فصلوں، زمین، کھاد اور کیڑوں کے بارے میں اردو یا انگریزی میں پوچھیں',
               'Ask follow-up questions in Urdu or English about crops, soil, or pests'
@@ -233,11 +243,11 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 shrink-0">
           <div
             role="group"
             aria-label={t('جواب کی رفتار', 'Response speed')}
-            className="flex items-center p-1 bg-[#F3F6F0] rounded-xl border border-[#DCE3D7]"
+            className="flex items-center p-1 bg-[#F3F6F0] rounded-xl border border-[#DCE3D7] min-w-0"
           >
             <button
               type="button"
@@ -269,9 +279,9 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
               disabled={isStreaming}
               onClick={handleReset}
               aria-label={t('نئی چیٹ شروع کریں', 'New chat')}
-              className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#DCE3D7] text-xs sm:text-sm font-bold text-[#2F4034] hover:bg-[#F3F6F0] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#DCE3D7] text-xs sm:text-sm font-bold text-[#2F4034] hover:bg-[#F3F6F0] flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-4 h-4 shrink-0" />
               <span>{t('نئی چیٹ', 'New', ' / ')}</span>
             </button>
           )}
@@ -279,8 +289,8 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
       </div>
 
       {activeDiagnosis && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] px-4 py-2.5 text-sm">
-          <span className="text-[#124E2A] font-bold truncate">
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] px-4 py-2.5 text-sm min-w-0">
+          <span className="min-w-0 flex-1 text-[#124E2A] font-bold truncate">
             {t('پچھلی تشخیص شامل ہے', 'Using diagnosis', ' / ')}: {activeDiagnosis.crop}
           </span>
           <button
@@ -294,23 +304,26 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
       )}
 
       {/* Scrollable Thread */}
-      <div className="min-h-[320px] max-h-[460px] overflow-y-auto rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-4 space-y-4">
+      <div
+        ref={threadContainerRef}
+        className="w-full min-w-0 h-[calc(100dvh-320px)] min-h-[300px] max-h-[640px] overflow-y-auto overscroll-contain rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-3.5 sm:p-4 space-y-4"
+      >
         {messages.length === 0 ? (
-          <div className="space-y-4 py-2">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#157A3D] text-white flex items-center justify-center shrink-0">
+          <div className="space-y-4 py-1 min-w-0">
+            <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#157A3D] text-white flex items-center justify-center shrink-0">
                 <Bot className="w-5 h-5" />
               </div>
-              <div className="bg-white border border-[#DCE3D7] rounded-2xl px-4 py-3 text-sm text-[#142017] leading-relaxed space-y-1">
+              <div className="min-w-0 max-w-[85%] lg:max-w-[70%] bg-white border border-[#DCE3D7] rounded-2xl px-4 py-3 text-sm sm:text-base text-[#142017] leading-relaxed space-y-1.5 break-words">
                 {showUr && (
-                  <p>
+                  <p dir="auto" className="font-urdu break-words">
                     السلام علیکم! میں کسان ساتھی ہوں۔ اپنی فصل، کھاد یا آبپاشی کے بارے میں کوئی بھی سوال پوچھیں۔
                   </p>
                 )}
                 {showEn && (
                   <p
-                    dir={isRtl ? 'ltr' : undefined}
-                    className={`${showUr ? 'text-xs text-[#4A594E]' : 'text-sm text-[#142017]'} text-start`}
+                    dir="auto"
+                    className={`${showUr ? 'text-xs sm:text-sm text-[#4A594E]' : 'text-sm sm:text-base text-[#142017]'} break-words`}
                   >
                     Assalam-o-Alaikum! Ask me anything about crops, soil, fertilizers, or irrigation in Urdu or English.
                   </p>
@@ -318,7 +331,7 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 min-w-0">
               {STARTER_QUESTIONS_BILINGUAL.map((item) => {
                 const payload =
                   lang === 'ur' ? item.urdu : lang === 'en' ? item.english : item.prompt;
@@ -327,15 +340,17 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
                     key={item.english}
                     type="button"
                     onClick={() => void sendMessage(payload)}
-                    className="min-h-[60px] text-start px-4 py-3 rounded-2xl bg-white border border-[#DCE3D7] hover:bg-[#EEF5EB] hover:border-[#B8DEC6] transition-colors space-y-0.5"
+                    className="min-h-[56px] w-full min-w-0 text-start px-4 py-3 rounded-2xl bg-white border border-[#DCE3D7] hover:bg-[#EEF5EB] hover:border-[#B8DEC6] transition-colors space-y-1 break-words"
                   >
                     {showUr && (
-                      <span className="block text-sm font-semibold text-[#142017]">{item.urdu}</span>
+                      <span dir="auto" className="block text-sm font-semibold text-[#142017] font-urdu break-words">
+                        {item.urdu}
+                      </span>
                     )}
                     {showEn && (
                       <span
-                        dir={isRtl ? 'ltr' : undefined}
-                        className={`block text-start ${
+                        dir="auto"
+                        className={`block break-words ${
                           showUr ? 'text-xs text-[#4A594E]' : 'text-sm font-semibold text-[#142017]'
                         }`}
                       >
@@ -353,10 +368,10 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
             return (
               <div
                 key={msg.id}
-                className={`flex items-start gap-3 ${isUser ? 'flex-row-reverse' : ''}`}
+                className={`flex items-start gap-2.5 sm:gap-3 min-w-0 ${isUser ? 'flex-row-reverse' : ''}`}
               >
                 <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${
                     isUser ? 'bg-[#142017] text-white' : 'bg-[#157A3D] text-white'
                   }`}
                 >
@@ -364,15 +379,23 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
                 </div>
                 <div
                   dir="auto"
-                  className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm sm:text-base leading-relaxed whitespace-pre-wrap ${
+                  className={`min-w-0 max-w-[85%] lg:max-w-[70%] rounded-2xl px-3.5 sm:px-4 py-3 text-sm sm:text-base leading-relaxed break-words whitespace-pre-wrap [overflow-wrap:anywhere] ${
                     isUser
                       ? 'bg-[#157A3D] text-white'
                       : 'bg-white border border-[#DCE3D7] text-[#142017]'
                   }`}
                 >
-                  {msg.text || (
+                  {msg.text ? (
+                    isUser ? (
+                      <span dir="auto" className="whitespace-pre-wrap break-words font-urdu">
+                        {msg.text}
+                      </span>
+                    ) : (
+                      <SafeMarkdown text={msg.text} className="font-urdu" />
+                    )
+                  ) : (
                     <span className="inline-flex items-center gap-2 text-[#4A594E]">
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                       <span>{streamingStatus || t('جواب لکھا جا رہا ہے...', 'Thinking...')}</span>
                     </span>
                   )}
@@ -385,33 +408,33 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
       </div>
 
       {chatError && (
-        <p className="text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-4 py-2.5">
+        <p className="text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-4 py-2.5 break-words">
           {chatError}
         </p>
       )}
 
       {/* Chat Composer */}
-      <form onSubmit={handleSubmit} className="flex items-center gap-2.5">
+      <form onSubmit={handleSubmit} className="flex items-center gap-2 w-full min-w-0">
         <input
           type="text"
           value={input}
           disabled={isStreaming}
+          dir="auto"
           onChange={(e) => setInput(e.target.value)}
           placeholder={t('سوال لکھیں...', 'Type question in Urdu or English...', ' / ')}
-          className="flex-1 min-h-[56px] rounded-2xl border border-[#CED7CA] bg-[#FAFBF9] px-4 py-3 text-base text-[#142017] placeholder:text-[#6E7D72] focus:outline-none focus:ring-2 focus:ring-[#157A3D] focus:border-[#157A3D]"
+          className="flex-1 min-w-0 w-full h-12 min-h-[48px] rounded-2xl border border-[#CED7CA] bg-[#FAFBF9] px-3.5 sm:px-4 py-2.5 text-base text-[#142017] placeholder:text-[#6E7D72] focus:outline-none focus:ring-2 focus:ring-[#157A3D] focus:border-[#157A3D]"
         />
         <button
           type="submit"
           disabled={isStreaming || !input.trim()}
           aria-label={t('پیغام بھیجیں', 'Send message')}
-          className="min-h-[56px] min-w-[64px] px-5 rounded-2xl bg-[#157A3D] text-white font-bold flex items-center justify-center gap-2 hover:bg-[#106130] disabled:bg-[#B8C4B5] transition-colors shrink-0 whitespace-nowrap"
+          className="shrink-0 w-12 h-12 min-w-[48px] min-h-[48px] rounded-2xl bg-[#157A3D] text-white font-bold flex items-center justify-center hover:bg-[#106130] disabled:bg-[#B8C4B5] transition-colors"
         >
           {isStreaming ? (
             <Loader2 className="w-5 h-5 animate-spin" />
           ) : (
             <Send className="w-5 h-5" />
           )}
-          <span className="hidden sm:inline text-sm">{t('بھیجیں', 'Send', ' / ')}</span>
         </button>
       </form>
     </section>

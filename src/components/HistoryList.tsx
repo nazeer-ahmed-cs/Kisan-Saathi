@@ -15,6 +15,7 @@ import {
 import { fetchOrGetCachedTtsUrl } from '../lib/ttsPlayer';
 import { useLanguage } from '../lib/i18n';
 import type { ProblemType, SavedConsultation } from '../types/consultation';
+import { SafeMarkdown } from './SafeMarkdown';
 
 interface HistoryListProps {
   items: SavedConsultation[];
@@ -183,11 +184,11 @@ export function HistoryList({
   return (
     <section
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6 space-y-4"
+      className="w-full min-w-0 bg-white border border-[#DCE3D7] rounded-3xl p-4 sm:p-6 space-y-4"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg sm:text-xl font-bold text-[#142017]">
+      <div className="flex items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-[#142017] break-words">
             {t('محفوظ مشورے', 'Saved Consultations')}
           </h2>
           <p className="text-sm text-[#4A594E]">
@@ -199,15 +200,16 @@ export function HistoryList({
       {signInBanner}
 
       {items.length > 0 && (
-        <div className="space-y-3">
-          <div className="relative">
+        <div className="space-y-3 min-w-0">
+          <div className="relative min-w-0">
             <Search className="w-4 h-4 text-[#6E7D72] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={searchTerm}
+              dir="auto"
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={t('فصل یا علامت تلاش کریں...', 'Search crop or symptoms...', ' / ')}
-              className="w-full min-h-[48px] rounded-2xl border border-[#DCE3D7] bg-[#FAFBF9] ps-10 pe-4 py-2.5 text-sm text-[#142017] placeholder:text-[#6E7D72] focus:outline-none focus:ring-2 focus:ring-[#157A3D]"
+              className="w-full min-w-0 min-h-[48px] rounded-2xl border border-[#DCE3D7] bg-[#FAFBF9] ps-10 pe-4 py-2.5 text-base text-[#142017] placeholder:text-[#6E7D72] focus:outline-none focus:ring-2 focus:ring-[#157A3D]"
             />
           </div>
 
@@ -270,7 +272,7 @@ export function HistoryList({
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-[#E8EDE4]">
+        <div className="divide-y divide-[#E8EDE4] min-w-0">
           {filteredItems.map((item) => {
             const isExpanded = expandedId === item.id;
             const isConfirming = confirmDeleteId === item.id;
@@ -282,11 +284,11 @@ export function HistoryList({
 
             const traceOpen = traceOpenId === item.id;
             return (
-              <article key={item.id} className="py-4 first:pt-1 last:pb-1">
+              <article key={item.id} className="py-4 first:pt-1 last:pb-1 min-w-0">
                 <button
                   type="button"
                   onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                  className="w-full min-h-[56px] text-start flex items-start justify-between gap-3 py-1"
+                  className="w-full min-w-0 min-h-[56px] text-start flex items-start justify-between gap-3 py-1"
                 >
                   <div className="flex gap-3 min-w-0 flex-1">
                     {item.photoThumbnail ? (
@@ -304,8 +306,8 @@ export function HistoryList({
                         <span aria-hidden="true">·</span>
                         <span dir="ltr" className="tabular-nums">{formatDateLocale(item.createdAtMs)}</span>
                       </div>
-                      <h3 dir="auto" className="text-base font-bold text-[#142017] line-clamp-2">{item.question}</h3>
-                      <p dir="auto" className="text-xs text-[#6E7D72] line-clamp-1">{item.problem}</p>
+                      <h3 dir="auto" className="text-base font-bold text-[#142017] line-clamp-2 break-words">{item.question}</h3>
+                      <p dir="auto" className="text-xs text-[#6E7D72] line-clamp-1 break-words">{item.problem}</p>
                       <div className="flex flex-wrap items-center gap-3 text-xs text-[#6E7D72]">
                         {item.hasAudio && <span className="inline-flex items-center gap-1"><Mic className="w-3.5 h-3.5" />{t('آواز', 'Voice')}</span>}
                         {item.hasPhoto && <span className="inline-flex items-center gap-1"><Camera className="w-3.5 h-3.5" />{t('تصویر', 'Photo')}</span>}
@@ -319,10 +321,10 @@ export function HistoryList({
                 </button>
 
                 {isExpanded && (
-                  <div className="mt-3 pt-3 border-t border-[#F0F4ED] space-y-3">
+                  <div className="mt-3 pt-3 border-t border-[#F0F4ED] space-y-3 min-w-0">
                     {item.finalReplyUrdu && (
-                      <div className="rounded-xl bg-[#F4F8F2] border border-[#DCE6D8] p-3.5 space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="rounded-xl bg-[#F4F8F2] border border-[#DCE6D8] p-3.5 space-y-2.5 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                           <span className={`text-xs font-bold text-[#0F5C2E] ${showUr ? 'font-urdu' : ''}`}>
                             {t('آسان اردو مشورہ', 'Simple Advice (Urdu)')}
                           </span>
@@ -330,7 +332,7 @@ export function HistoryList({
                             type="button"
                             disabled={isItemLoading}
                             onClick={() => void handlePlayHistoryReply(item)}
-                            className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#157A3D] text-white text-xs font-bold flex items-center gap-1.5 hover:bg-[#106130] disabled:opacity-60 whitespace-nowrap"
+                            className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#157A3D] text-white text-xs font-bold flex items-center gap-1.5 hover:bg-[#106130] disabled:opacity-60 whitespace-nowrap shrink-0"
                           >
                             {isItemLoading ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -346,48 +348,52 @@ export function HistoryList({
                             </span>
                           </button>
                         </div>
-                        <p dir="rtl" lang="ur" className="text-sm text-[#142017] font-urdu text-right">
-                          {item.finalReplyUrdu}
-                        </p>
+                        <SafeMarkdown
+                          text={item.finalReplyUrdu}
+                          className="text-sm text-[#142017] font-urdu"
+                        />
                       </div>
                     )}
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-xs font-bold text-[#4A594E] block">
                         {t('خلاصہ', 'Summary')}
                       </span>
-                      <p dir="auto" className="text-sm text-[#142017] leading-relaxed">
-                        {item.problem}
-                      </p>
+                      <SafeMarkdown text={item.problem} className="text-sm text-[#142017]" />
                     </div>
                     {item.symptoms_seen.length > 0 && (
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-xs font-bold text-[#4A594E] block mb-1">
                           {t('علامات', 'Symptoms')}
                         </span>
-                        <ul className="space-y-1">
+                        <ul className="space-y-1 min-w-0">
                           {item.symptoms_seen.map((s, idx) => (
-                            <li key={idx} dir="auto" className="text-sm text-[#142017] leading-relaxed">
-                              • {s}
+                            <li key={idx} className="text-sm text-[#142017] flex items-start gap-1.5 min-w-0">
+                              <span aria-hidden="true" className="shrink-0">•</span>
+                              <div className="min-w-0 flex-1">
+                                <SafeMarkdown text={s} />
+                              </div>
                             </li>
                           ))}
                         </ul>
                       </div>
                     )}
                     {item.recommended_actions.length > 0 && (
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-xs font-bold text-[#4A594E] block mb-1.5">
                           {t('تجویز کردہ اقدامات', 'Recommended Actions')}
                         </span>
-                        <ul className="space-y-1.5">
+                        <ul className="space-y-1.5 min-w-0">
                           {item.recommended_actions.map((step, idx) => (
                             <li
                               key={idx}
-                              className="text-sm text-[#142017] flex items-start gap-2 leading-relaxed"
+                              className="text-sm text-[#142017] flex items-start gap-2 min-w-0"
                             >
-                              <span className="tabular-nums font-bold text-[#157A3D]">
+                              <span className="tabular-nums font-bold text-[#157A3D] shrink-0">
                                 {idx + 1}.
                               </span>
-                              <span dir="auto">{step}</span>
+                              <div className="min-w-0 flex-1">
+                                <SafeMarkdown text={step} />
+                              </div>
                             </li>
                           ))}
                         </ul>
@@ -398,7 +404,7 @@ export function HistoryList({
                         <button
                           type="button"
                           onClick={() => setTraceOpenId(traceOpen ? null : item.id)}
-                          className="w-full min-h-[44px] px-3.5 py-2 text-sm font-bold text-[#142017] flex items-center justify-between"
+                          className="w-full min-w-0 min-h-[44px] px-3.5 py-2 text-sm font-bold text-[#142017] flex items-center justify-between gap-2"
                         >
                           <span>{t('ایجنٹ ٹریس', 'Agent Trace')}</span>
                           {traceOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}

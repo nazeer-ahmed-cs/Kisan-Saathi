@@ -330,27 +330,30 @@ export default function App() {
   ];
 
   return (
-    <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F6F8F4] text-[#142017] pb-20 lg:pb-12">
-      {/* Compact Sticky Top Bar (56px, 3 zones) */}
-      <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-[#DCE3D7]">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="w-full min-h-dvh bg-[#F6F8F4] text-[#142017] pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-12"
+    >
+      {/* Compact Sticky Top Bar */}
+      <header className="sticky top-0 z-30 h-14 w-full bg-white/95 backdrop-blur-md border-b border-[#DCE3D7]">
+        <div className="w-full max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-6 min-w-0">
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
               setActiveView('diagnose');
             }}
-            className="flex items-center gap-2.5 text-[#142017] whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 text-[#142017] min-w-0"
           >
-            <span className="w-9 h-9 rounded-xl bg-[#157A3D] text-white flex items-center justify-center">
+            <span className="w-9 h-9 rounded-xl bg-[#157A3D] text-white flex items-center justify-center shrink-0">
               <Sprout className="w-5 h-5" />
             </span>
-            <span className="text-base sm:text-lg font-bold tracking-tight">
+            <span className="text-sm sm:text-lg font-bold tracking-tight truncate">
               {t('کسان ساتھی', 'Kisan Saathi')}
             </span>
           </a>
 
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-bold text-[#4A594E]">
+          <nav className="hidden lg:flex items-center gap-6 text-sm font-bold text-[#4A594E] shrink-0">
             <button
               type="button"
               onClick={() => setActiveView('diagnose')}
@@ -388,23 +391,23 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="min-h-[44px] px-3.5 py-1.5 rounded-xl border border-[#DCE3D7] bg-[#F7F9F6] text-xs sm:text-sm font-bold text-[#142017] hover:bg-[#EEF2EB] flex items-center gap-2 whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-xl border border-[#DCE3D7] bg-[#F7F9F6] text-xs sm:text-sm font-bold text-[#142017] hover:bg-[#EEF2EB] flex items-center gap-2 whitespace-nowrap shrink-0"
               >
-                <span className="max-w-[96px] truncate">
+                <span className="max-w-[84px] sm:max-w-[96px] truncate">
                   {user.displayName?.split(' ')[0] || t('کسان', 'Farmer')}
                 </span>
                 <span className="hidden sm:inline text-[#4A594E]">
                   · {t('خروج', 'Sign out', ' / ')}
                 </span>
-                <LogOut className="w-4 h-4 text-[#4A594E]" />
+                <LogOut className="w-4 h-4 text-[#4A594E] shrink-0" />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={handleSignIn}
-                className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#157A3D] text-white text-xs sm:text-sm font-bold hover:bg-[#106130] flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-[#157A3D] text-white text-xs sm:text-sm font-bold hover:bg-[#106130] flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 transition-colors"
               >
-                <LogIn className="w-4 h-4" />
+                <LogIn className="w-4 h-4 shrink-0" />
                 <span>{t('لاگ ان', 'Sign in', ' / ')}</span>
               </button>
             )}
@@ -413,41 +416,41 @@ export default function App() {
       </header>
 
       {authError && (
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4">
-          <div className="bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] rounded-2xl px-4 py-3 text-sm">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+          <div className="bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] rounded-2xl px-4 py-3 text-sm break-words">
             {authError}
           </div>
         </div>
       )}
 
       {/* Main Content */}
-      <main id="top" className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
+      <main id="top" className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7">
         {/* Intro Strip, Language Switcher & Desktop Mode Switcher */}
-        <div className="mb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="text-xl sm:text-3xl font-bold text-[#142017] leading-snug">
+        <div className="mb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-4 min-w-0">
+          <div className="space-y-1 min-w-0 flex-1">
+            <h1 className="text-xl sm:text-3xl font-bold text-[#142017] leading-snug break-words">
               {t('فصل کی تشخیص اور زرعی مشورہ', 'Crop Diagnosis & Advisory')}
             </h1>
             {showUr && (
-              <p className="text-sm sm:text-base text-[#4A594E]">
+              <p className="text-sm sm:text-base text-[#4A594E] break-words">
                 گندم، کپاس، دھان اور آم کے لیے آواز اور تصویر سے آسان مشورہ، موسم اور منڈی کی قیمتیں
               </p>
             )}
             {showEn && (
-              <p dir={isRtl ? 'ltr' : undefined} className="text-xs sm:text-sm text-[#4A594E] text-start">
+              <p dir={isRtl ? 'ltr' : undefined} className="text-xs sm:text-sm text-[#4A594E] text-start break-words">
                 Voice &amp; photo crop doctor, 3-day weather advisory, and mandi prices for Wheat, Cotton, Rice &amp; Mango.
               </p>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0 shrink-0">
             {/* Language Switcher (Visible on Mobile & Desktop) */}
             <div
               role="group"
               aria-label={t('زبان تبدیل کریں', 'Switch language')}
-              className="inline-flex items-center gap-1 p-1 bg-[#E9EFE5] rounded-2xl shrink-0"
+              className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#E9EFE5] rounded-2xl max-w-full min-w-0"
             >
-              <span className="px-2 text-[#157A3D] flex items-center" aria-hidden="true">
+              <span className="px-2 text-[#157A3D] flex items-center shrink-0" aria-hidden="true">
                 <Languages className="w-4 h-4" />
               </span>
               {languageOptions.map((opt) => (
@@ -483,7 +486,7 @@ export default function App() {
                     : 'text-[#4A594E] hover:text-[#142017]'
                 }`}
               >
-                <Mic className="w-4 h-4" />
+                <Mic className="w-4 h-4 shrink-0" />
                 <span>{t('تشخیص', 'Diagnose')}</span>
               </button>
               <button
@@ -497,17 +500,18 @@ export default function App() {
                     : 'text-[#4A594E] hover:text-[#142017]'
                 }`}
               >
-                <MessageSquare className="w-4 h-4" />
+                <MessageSquare className="w-4 h-4 shrink-0" />
                 <span>{t('چیٹ', 'Chat')}</span>
               </button>
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Primary Workspace Column */}
+        <div dir="ltr" className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* Primary Workspace Column (2/3 on lg+) */}
           <div
-            className={`lg:col-span-7 min-w-0 space-y-5 ${
+            dir={isRtl ? 'rtl' : 'ltr'}
+            className={`w-full lg:col-span-8 min-w-0 space-y-5 ${
               activeView === 'history' ? 'hidden lg:block' : 'block'
             }`}
           >
@@ -626,11 +630,11 @@ export default function App() {
             {desktopMainMode === 'chat' && <GeminiChatbot activeDiagnosis={diagnosis} />}
           </div>
 
-          {/* Secondary Column: Field Conditions, Market Prices & Saved History */}
-          <div className="lg:col-span-5 min-w-0 space-y-6">
+          {/* Secondary Sidebar Column: Field Conditions, Market Prices & Saved History (1/3 on lg+) */}
+          <div dir={isRtl ? 'rtl' : 'ltr'} className="w-full lg:col-span-4 min-w-0 space-y-6">
             <div
               className={
-                activeView === 'diagnose' ? 'space-y-6 block' : 'hidden lg:block lg:space-y-6'
+                activeView === 'diagnose' ? 'space-y-6 block min-w-0' : 'hidden lg:block lg:space-y-6 min-w-0'
               }
             >
               <FieldConditionsCard onLocationResolved={setFarmLocation} />
@@ -639,7 +643,7 @@ export default function App() {
 
             <div
               id="history-section"
-              className={activeView === 'history' ? 'block' : 'hidden lg:block'}
+              className={activeView === 'history' ? 'block min-w-0' : 'hidden lg:block min-w-0'}
             >
               <HistoryList
                 items={historyItems}
@@ -653,48 +657,48 @@ export default function App() {
         </div>
       </main>
 
-      {/* Mobile Fixed Bottom Thumb-Zone Navigation (56px, 3 destinations) */}
+      {/* Mobile Fixed Bottom Thumb-Zone Navigation (3 destinations) */}
       <nav
         aria-label={t('موبائل نیویگیشن', 'Mobile Navigation')}
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-[#DCE3D7] grid grid-cols-3"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 w-full bg-white/95 backdrop-blur-md border-t border-[#DCE3D7] pb-[env(safe-area-inset-bottom)] grid grid-cols-3"
       >
         <button
           type="button"
           onClick={() => setActiveView('diagnose')}
-          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[10px] leading-tight font-bold transition-colors whitespace-nowrap ${
+          className={`min-h-[56px] w-full min-w-0 flex flex-col items-center justify-center gap-0.5 text-[11px] leading-tight font-bold transition-colors whitespace-nowrap ${
             activeView === 'diagnose'
               ? 'text-[#157A3D] bg-[#EEF5EB]/60'
               : 'text-[#4A594E] hover:text-[#142017]'
           }`}
         >
-          <Mic className="w-4 h-4" />
-          <span>{t('تشخیص', 'Scan')}</span>
+          <Mic className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full px-1">{t('تشخیص', 'Scan')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveView('chat')}
-          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[10px] leading-tight font-bold transition-colors whitespace-nowrap ${
+          className={`min-h-[56px] w-full min-w-0 flex flex-col items-center justify-center gap-0.5 text-[11px] leading-tight font-bold transition-colors whitespace-nowrap ${
             activeView === 'chat'
               ? 'text-[#157A3D] bg-[#EEF5EB]/60'
               : 'text-[#4A594E] hover:text-[#142017]'
           }`}
         >
-          <MessageSquare className="w-4 h-4" />
-          <span>{t('چیٹ', 'Chat')}</span>
+          <MessageSquare className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full px-1">{t('چیٹ', 'Chat')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveView('history')}
-          className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[10px] leading-tight font-bold transition-colors whitespace-nowrap ${
+          className={`min-h-[56px] w-full min-w-0 flex flex-col items-center justify-center gap-0.5 text-[11px] leading-tight font-bold transition-colors whitespace-nowrap ${
             activeView === 'history'
               ? 'text-[#157A3D] bg-[#EEF5EB]/60'
               : 'text-[#4A594E] hover:text-[#142017]'
           }`}
         >
-          <History className="w-4 h-4" />
-          <span>
+          <History className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full px-1">
             {t('ریکارڈ', 'Saved')}
             {user && historyItems.length > 0 ? ` (${historyItems.length})` : ''}
           </span>

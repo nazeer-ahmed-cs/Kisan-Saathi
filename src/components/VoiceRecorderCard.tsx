@@ -292,8 +292,8 @@ export function VoiceRecorderCard({
   const textDir = textQuestion.trim() ? detectTextDir(textQuestion) : isRtl ? 'rtl' : 'ltr';
 
   return (
-    <section className="bg-white border border-[#DCE3D7] rounded-3xl p-5 sm:p-6">
-      <div className="mb-5">
+    <section className="w-full min-w-0 bg-white border border-[#DCE3D7] rounded-3xl p-4 sm:p-6">
+      <div className="mb-5 min-w-0">
         <h2 className="text-lg sm:text-xl font-bold text-[#142017]">
           {t('۱. اپنا سوال بول کر ریکارڈ کریں', '1. Record Your Question')}
         </h2>
@@ -403,7 +403,7 @@ export function VoiceRecorderCard({
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={() => {
@@ -412,9 +412,9 @@ export function VoiceRecorderCard({
                 }}
                 disabled={disabled || isTranscribing}
                 aria-label={t('دوبارہ ریکارڈ کریں', 'Re-record')}
-                className="min-h-[52px] px-4 rounded-2xl border border-[#DCE3D7] bg-white text-[#142017] text-xs sm:text-sm font-semibold hover:bg-[#F3F6F0] flex items-center gap-2 whitespace-nowrap"
+                className="min-h-[48px] px-4 rounded-2xl border border-[#DCE3D7] bg-white text-[#142017] text-xs sm:text-sm font-semibold hover:bg-[#F3F6F0] flex items-center gap-2 whitespace-nowrap"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>{t('دوبارہ', 'Re-record', ' / ')}</span>
               </button>
               <button
@@ -422,7 +422,7 @@ export function VoiceRecorderCard({
                 onClick={handleClearAudio}
                 disabled={disabled || isTranscribing}
                 aria-label={t('آواز حذف کریں', 'Delete recording')}
-                className="min-h-[52px] min-w-[52px] px-4 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] text-sm font-semibold hover:bg-[#FEE2E2] flex items-center justify-center"
+                className="min-h-[48px] min-w-[48px] px-4 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] text-sm font-semibold hover:bg-[#FEE2E2] flex items-center justify-center"
               >
                 <Trash2 className="w-5 h-5" />
               </button>
@@ -432,25 +432,25 @@ export function VoiceRecorderCard({
       )}
 
       {isTranscribing && (
-        <div className="mt-3 text-sm text-[#0F5C2E] bg-[#ECF7F0] border border-[#B8DEC6] rounded-xl px-4 py-3 flex items-center gap-2">
+        <div className="mt-3 text-sm text-[#0F5C2E] bg-[#ECF7F0] border border-[#B8DEC6] rounded-xl px-4 py-3 flex items-center gap-2 min-w-0">
           <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-          <span>{t('آواز لکھی جا رہی ہے...', 'Transcribing your voice...')}</span>
+          <span className="min-w-0 break-words">{t('آواز لکھی جا رہی ہے...', 'Transcribing your voice...')}</span>
         </div>
       )}
 
       {micError && (
-        <p className="mt-3 text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-4 py-3">
+        <p className="mt-3 text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-4 py-3 break-words">
           {micError}
         </p>
       )}
 
       {transcribeError && (
-        <p className="mt-3 text-sm text-[#92400E] bg-[#FEF7EC] border border-[#F6D7A7] rounded-xl px-4 py-3">
+        <p className="mt-3 text-sm text-[#92400E] bg-[#FEF7EC] border border-[#F6D7A7] rounded-xl px-4 py-3 break-words">
           {transcribeError}
         </p>
       )}
 
-      <div className="mt-4">
+      <div className="mt-4 min-w-0">
         <label htmlFor="farmer-text-question" className="block text-sm font-bold text-[#142017] mb-2">
           {t('آپ کا سوال (بھیجنے سے پہلے درست کر سکتے ہیں)', 'Your question (edit before sending)')}
         </label>
@@ -465,7 +465,7 @@ export function VoiceRecorderCard({
             'یہاں آواز سے لکھا ہوا متن آئے گا، یا آپ خود لکھ سکتے ہیں...',
             'Transcript will appear here, or you can type your question...'
           )}
-          className={`w-full rounded-2xl border border-[#CED7CA] bg-[#FAFBF9] px-4 py-3 text-base text-[#142017] placeholder:text-[#6E7D72] focus:outline-none focus:ring-2 focus:ring-[#157A3D] focus:border-[#157A3D] ${
+          className={`w-full min-w-0 rounded-2xl border border-[#CED7CA] bg-[#FAFBF9] px-4 py-3 text-base text-[#142017] placeholder:text-[#6E7D72] focus:outline-none focus:ring-2 focus:ring-[#157A3D] focus:border-[#157A3D] ${
             textDir === 'rtl' ? 'text-right font-urdu' : 'text-left'
           }`}
         />
