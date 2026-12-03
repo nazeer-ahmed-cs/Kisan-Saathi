@@ -197,6 +197,7 @@ export async function runKisanOrchestrator(params: {
 
   // Step 3: Run specialist agents in parallel
   params.onStatus?.('Checking weather and prices...', 'موسم اور قیمتیں چیک کی جا رہی ہیں...');
+  let cropDoctorUsedLocalRules = false;
   const [cropDoctorResult, fieldConditionsResult, marketResult] = await Promise.all([
     (async (): Promise<CropDoctorResult | null> => {
       if (!routing.needs_diagnosis) return null;
@@ -221,6 +222,7 @@ export async function runKisanOrchestrator(params: {
         });
         return res;
       } catch {
+        cropDoctorUsedLocalRules = true;
         const local = buildLocalCropDoctorFallback(transcribedQuestion, hasPhoto);
         recordStep({
           agent: 'cropDoctor',
@@ -321,7 +323,7 @@ export async function runKisanOrchestrator(params: {
 
   // Step 5: Checker (Flash Lite) - skip when high confidence and no weather conflict
   const rainConflict = Boolean(fieldConditionsResult?.available && fieldConditionsResult?.days?.[0] && (fieldConditionsResult.days[0].rainChancePct >= 40 || fieldConditionsResult.days[0].windKmh >= 18));
-  const usedDeterministicDraft = Boolean(advisorLocalFallback || cropDoctorResult?.fallbackUsed);
+  const usedDeterministicDraft = Boolean(advisorLocalFallback || cropDoctorUsedLocalRules);
   const canSkipChecker = usedDeterministicDraft || Boolean(!weatherUnavailable && cropDoctorResult && cropDoctorResult.confidence > 0.8 && !rainConflict);
   const checkerStart = Date.now();
   let checked: Awaited<ReturnType<typeof runCheckerAgent>>;
