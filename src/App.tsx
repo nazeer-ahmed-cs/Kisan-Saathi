@@ -8,6 +8,7 @@ import {
   LogOut,
   MessageSquare,
   Mic,
+  Phone,
   PlusCircle,
   Send,
   Sprout,
@@ -17,6 +18,7 @@ import { DiagnosisResultCard } from './components/DiagnosisResultCard';
 import { FieldConditionsCard } from './components/FieldConditionsCard';
 import { GeminiChatbot } from './components/GeminiChatbot';
 import { HistoryList } from './components/HistoryList';
+import { LiveVoiceAdvisor } from './components/LiveVoiceAdvisor';
 import { MarketPricesCard } from './components/MarketPricesCard';
 import { VoiceRecorderCard, type RecordedAudio } from './components/VoiceRecorderCard';
 import { useLanguage, type LanguageMode } from './lib/i18n';
@@ -34,7 +36,7 @@ import type {
   SavedConsultation,
 } from './types/consultation';
 
-type WorkspaceView = 'diagnose' | 'chat' | 'history';
+type WorkspaceView = 'diagnose' | 'chat' | 'live' | 'history';
 
 export default function App() {
   const { lang, setLang, isRtl, showUr, showEn, t } = useLanguage();
@@ -320,7 +322,7 @@ export default function App() {
     await deleteConsultationFromFirestore(id);
   };
 
-  const desktopMainMode: 'diagnose' | 'chat' =
+  const desktopMainMode: 'diagnose' | 'chat' | 'live' =
     activeView === 'history' ? 'diagnose' : activeView;
 
   const languageOptions: { value: LanguageMode; label: string }[] = [
@@ -375,6 +377,17 @@ export default function App() {
               }`}
             >
               {t('مشیر چیٹ', 'Chat', ' / ')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('live')}
+              className={`min-h-[44px] py-1 transition-colors whitespace-nowrap shrink-0 ${
+                desktopMainMode === 'live'
+                  ? 'text-[#157A3D] underline underline-offset-8 decoration-2'
+                  : 'hover:text-[#142017]'
+              }`}
+            >
+              {t('لائیو', 'Live', ' / ')}
             </button>
             <a
               href="#history-section"
@@ -503,6 +516,20 @@ export default function App() {
                 <MessageSquare className="w-4 h-4 shrink-0" />
                 <span>{t('چیٹ', 'Chat')}</span>
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={desktopMainMode === 'live'}
+                onClick={() => setActiveView('live')}
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  desktopMainMode === 'live'
+                    ? 'bg-white text-[#142017] shadow-xs'
+                    : 'text-[#4A594E] hover:text-[#142017]'
+                }`}
+              >
+                <Phone className="w-4 h-4 shrink-0" />
+                <span>{t('لائیو', 'Live')}</span>
+              </button>
             </div>
           </div>
         </div>
@@ -628,6 +655,8 @@ export default function App() {
             )}
 
             {desktopMainMode === 'chat' && <GeminiChatbot activeDiagnosis={diagnosis} />}
+
+            {desktopMainMode === 'live' && <LiveVoiceAdvisor />}
           </div>
 
           {/* Secondary Sidebar Column: Field Conditions, Market Prices & Saved History (1/3 on lg+) */}
@@ -660,7 +689,7 @@ export default function App() {
       {/* Mobile Fixed Bottom Thumb-Zone Navigation (3 destinations) */}
       <nav
         aria-label={t('موبائل نیویگیشن', 'Mobile Navigation')}
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 w-full bg-white/95 backdrop-blur-md border-t border-[#DCE3D7] pb-[env(safe-area-inset-bottom)] grid grid-cols-3"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 w-full bg-white/95 backdrop-blur-md border-t border-[#DCE3D7] pb-[env(safe-area-inset-bottom)] grid grid-cols-4"
       >
         <button
           type="button"
@@ -686,6 +715,19 @@ export default function App() {
         >
           <MessageSquare className="w-4 h-4 shrink-0" />
           <span className="truncate max-w-full px-1">{t('چیٹ', 'Chat')}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveView('live')}
+          className={`min-h-[56px] w-full min-w-0 flex flex-col items-center justify-center gap-0.5 text-[11px] leading-tight font-bold transition-colors whitespace-nowrap ${
+            activeView === 'live'
+              ? 'text-[#157A3D] bg-[#EEF5EB]/60'
+              : 'text-[#4A594E] hover:text-[#142017]'
+          }`}
+        >
+          <Phone className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full px-1">{t('لائیو', 'Live')}</span>
         </button>
 
         <button
