@@ -67,10 +67,21 @@ export default function App() {
   const resultSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setAuthReady(true);
-    });
+    const unsub = onAuthStateChanged(
+      auth,
+      (currentUser) => {
+        setUser(currentUser);
+        setAuthReady(true);
+      },
+      (error) => {
+        console.error('Auth state error:', error);
+        setUser(null);
+        setAuthReady(true);
+        setAuthError(
+          'لاگ ان کی حالت معلوم نہیں ہو سکی۔ براہِ کرم صفحہ دوبارہ لوڈ کریں۔ / Could not determine sign-in state. Please refresh.'
+        );
+      }
+    );
     return () => unsub();
   }, []);
 
