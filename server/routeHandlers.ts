@@ -8,6 +8,7 @@ import { AgentValidationError } from './agents/cropDoctor.js';
 import { runFieldConditionsAgent } from './agents/fieldConditions.js';
 import { isRateLimitOrBusyError } from './agents/geminiClient.js';
 import { createLiveVoiceToken } from './agents/liveVoice.js';
+import { enforceRateLimit } from './rateLimit.js';
 import { runMarketAgent } from './agents/marketAgent.js';
 import { runKisanOrchestrator } from './agents/orchestrator.js';
 import { runTranscribeForDisplay } from './agents/transcribeAgent.js';
@@ -90,6 +91,7 @@ export async function handleTranscribe(
   res: ServerHttpResponse
 ): Promise<void> {
   if (!ensureMethod(req, res, ['POST'])) return;
+  if (!enforceRateLimit(req, res, 'transcribe')) return;
   const startedAt = Date.now();
   try {
     const apiKey = getGeminiApiKey();
@@ -137,6 +139,7 @@ export async function handleDiagnose(
   res: ServerHttpResponse
 ): Promise<void> {
   if (!ensureMethod(req, res, ['POST'])) return;
+  if (!enforceRateLimit(req, res, 'diagnose')) return;
   const startedAt = Date.now();
   const wantsStream =
     getHeaderValue(req, 'accept').includes('text/event-stream') ||
@@ -225,6 +228,7 @@ export async function handleDiagnose(
 
 export async function handleChat(req: ServerHttpRequest, res: ServerHttpResponse): Promise<void> {
   if (!ensureMethod(req, res, ['POST'])) return;
+  if (!enforceRateLimit(req, res, 'chat')) return;
   const startedAt = Date.now();
   try {
     const apiKey = getGeminiApiKey();
@@ -323,6 +327,7 @@ export async function handleFieldConditions(
   res: ServerHttpResponse
 ): Promise<void> {
   if (!ensureMethod(req, res, ['GET'])) return;
+  if (!enforceRateLimit(req, res, 'field-conditions')) return;
   const startedAt = Date.now();
   try {
     const q = getQueryParams(req);
@@ -368,6 +373,7 @@ export async function handleMarketPrices(
   res: ServerHttpResponse
 ): Promise<void> {
   if (!ensureMethod(req, res, ['GET'])) return;
+  if (!enforceRateLimit(req, res, 'market-prices')) return;
   const startedAt = Date.now();
   try {
     console.info('[api/market-prices] start');
@@ -391,6 +397,7 @@ export async function handleMarketPrices(
 
 export async function handleTts(req: ServerHttpRequest, res: ServerHttpResponse): Promise<void> {
   if (!ensureMethod(req, res, ['POST'])) return;
+  if (!enforceRateLimit(req, res, 'tts')) return;
   const startedAt = Date.now();
   try {
     const apiKey = getGeminiApiKey();
@@ -445,6 +452,7 @@ export async function handleLiveToken(
   res: ServerHttpResponse
 ): Promise<void> {
   if (!ensureMethod(req, res, ['POST'])) return;
+  if (!enforceRateLimit(req, res, 'live-token')) return;
   const startedAt = Date.now();
   try {
     const apiKey = getGeminiApiKey();
