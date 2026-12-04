@@ -437,8 +437,8 @@ export function LiveVoiceAdvisor() {
           </h2>
           <p className="text-xs sm:text-sm text-[#4A594E] mt-0.5">
             {t(
-              'کسان ساتھی سے براہِ راست اردو، ہندی یا انگریزی میں بات کریں',
-              'Speak directly & hear instant guidance in Urdu, Hindi or English'
+              'کسان ساتھی سے براہِ راست اردو یا انگریزی میں بات کریں',
+              'Speak directly & hear instant guidance in Urdu or English'
             )}
           </p>
         </div>
@@ -479,7 +479,7 @@ export function LiveVoiceAdvisor() {
             <span className="block text-xs text-white/85 pt-0.5">
               {t(
                 'فصل کی بیماری، موسم یا سپرے کے وقت کے بارے میں بات کریں',
-                'Talk directly in Urdu, Hindi or English about crops, weather, or spraying'
+                'Talk directly in Urdu or English about crops, weather, or spraying'
               )}
             </span>
           </div>
