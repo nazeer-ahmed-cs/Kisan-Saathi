@@ -5,6 +5,7 @@ import {
   handleDiagnose,
   handleFieldConditions,
   handleHealth,
+  handleLiveToken,
   handleMarketPrices,
   handleTranscribe,
   handleTts,
@@ -18,6 +19,10 @@ export function createApiApp(): express.Express {
 
   app.get('/api/health', (req, res) => {
     void handleHealth(req, res);
+  });
+
+  app.post('/api/live-token', (req, res) => {
+    void handleLiveToken(req, res);
   });
 
   app.post('/api/transcribe', (req, res) => {

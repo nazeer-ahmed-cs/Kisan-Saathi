@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { LiveServerMessage, Session } from '@google/genai';
 import { Loader2, Mic, MicOff, Phone, PhoneOff, Radio } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 
@@ -47,6 +48,7 @@ export function LiveVoiceAdvisor() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [turns, setTurns] = useState<TranscriptTurn[]>([]);
 
+  const liveSessionRef = useRef<Session | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const inputCtxRef = useRef<AudioContext | null>(null);
   const outputCtxRef = useRef<AudioContext | null>(null);
@@ -85,6 +87,14 @@ export function LiveVoiceAdvisor() {
   const cleanupCall = () => {
     stopScheduledPlayback();
 
+    if (liveSessionRef.current) {
+      try {
+        liveSessionRef.current.close();
+      } catch {
+        // Ignore close errors
+      }
+      liveSessionRef.current = null;
+    }
     if (processorRef.current) {
       processorRef.current.onaudioprocess = null;
       try {
@@ -180,60 +190,107 @@ export function LiveVoiceAdvisor() {
     src.start(startTime);
   };
 
-  const startLiveSession = async () => {
-    if (status !== 'idle') return;
-    setErrorMsg(null);
-    setTurns([]);
-    setStatus('connecting');
+  const handleLiveMessage = (message: LiveServerMessage) => {
+    const content = message.serverContent;
+    if (content?.inputTranscription?.text) {
+      appendTranscriptChunk('farmer', content.inputTranscription.text);
+    }
+    if (content?.outputTranscription?.text) {
+      appendTranscriptChunk('advisor', content.outputTranscription.text);
+    }
+    for (const part of content?.modelTurn?.parts ?? []) {
+      if (part.inlineData?.data) {
+        playPcmChunk(part.inlineData.data);
+      }
+    }
+    if (content?.interrupted) {
+      stopScheduledPlayback();
+    }
+  };
 
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setErrorMsg(
-        t(
-          'لائیو بات چیت کے لیے مائیکروفون ضروری ہے۔',
-          'Microphone access is required for live voice chat.'
-        )
-      );
-      setStatus('idle');
-      return;
+  const beginMicCapture = (send: (base64: string) => void) => {
+    const inputCtx = inputCtxRef.current;
+    const stream = streamRef.current;
+    if (!inputCtx || !stream) return;
+
+    const source = inputCtx.createMediaStreamSource(stream);
+    const processor = inputCtx.createScriptProcessor(4096, 1, 1);
+    sourceNodeRef.current = source;
+    processorRef.current = processor;
+
+    processor.onaudioprocess = (event) => {
+      if (isMutedRef.current) return;
+      const channelData = event.inputBuffer.getChannelData(0);
+      send(float32ToPcm16Base64(channelData));
+    };
+
+    source.connect(processor);
+    processor.connect(inputCtx.destination);
+  };
+
+  const startViaToken = async () => {
+    const { GoogleGenAI, Modality } = await import('@google/genai');
+
+    const tokenRes = await fetch('/api/live-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    if (!tokenRes.ok) {
+      const data = (await tokenRes.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error || 'LIVE_TOKEN_UNAVAILABLE');
     }
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
+    const data = (await tokenRes.json()) as { token?: string; model?: string };
+    if (!data.token || !data.model) {
+      throw new Error('LIVE_TOKEN_MISSING');
+    }
+
+    const ai = new GoogleGenAI({
+      apiKey: data.token,
+      httpOptions: { apiVersion: 'v1alpha' },
+    });
+
+    const session = await ai.live.connect({
+      model: data.model,
+      config: { responseModalities: [Modality.AUDIO] },
+      callbacks: {
+        onmessage: (message: LiveServerMessage) => handleLiveMessage(message),
+        onerror: () => {
+          setErrorMsg(
+            t('لائیو آواز کا رابطہ منقطع ہو گیا۔', 'Live voice connection was interrupted.')
+          );
+          cleanupCall();
         },
-      });
-      streamRef.current = stream;
+        onclose: () => cleanupCall(),
+      },
+    });
 
-      const inputCtx = new AudioContext({ sampleRate: 16000 });
-      const outputCtx = new AudioContext({ sampleRate: 24000 });
-      inputCtxRef.current = inputCtx;
-      outputCtxRef.current = outputCtx;
-      nextStartTimeRef.current = outputCtx.currentTime;
+    liveSessionRef.current = session;
+    beginMicCapture((base64) =>
+      session.sendRealtimeInput({
+        audio: { data: base64, mimeType: 'audio/pcm;rate=16000' },
+      })
+    );
+    setStatus('live');
+  };
 
+  const startViaBridge = () =>
+    new Promise<void>((resolve, reject) => {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(`${protocol}//${window.location.host}/api/live`);
       wsRef.current = ws;
+      let opened = false;
 
       ws.onopen = () => {
-        const source = inputCtx.createMediaStreamSource(stream);
-        const processor = inputCtx.createScriptProcessor(4096, 1, 1);
-        sourceNodeRef.current = source;
-        processorRef.current = processor;
-
-        processor.onaudioprocess = (event) => {
-          if (isMutedRef.current) return;
-          if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
-          const channelData = event.inputBuffer.getChannelData(0);
-          const base64 = float32ToPcm16Base64(channelData);
-          wsRef.current.send(JSON.stringify({ audio: base64 }));
-        };
-
-        source.connect(processor);
-        processor.connect(inputCtx.destination);
+        opened = true;
+        beginMicCapture((base64) => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ audio: base64 }));
+          }
+        });
         setStatus('live');
+        resolve();
       };
 
       ws.onmessage = (event) => {
@@ -274,6 +331,10 @@ export function LiveVoiceAdvisor() {
       };
 
       ws.onerror = () => {
+        if (!opened) {
+          reject(new Error('LIVE_BRIDGE_UNAVAILABLE'));
+          return;
+        }
         setErrorMsg(
           t('لائیو آواز کا رابطہ منقطع ہو گیا۔', 'Live voice connection was interrupted.')
         );
@@ -281,8 +342,46 @@ export function LiveVoiceAdvisor() {
       };
 
       ws.onclose = () => {
+        if (!opened) {
+          reject(new Error('LIVE_BRIDGE_UNAVAILABLE'));
+          return;
+        }
         cleanupCall();
       };
+    });
+
+  const startLiveSession = async () => {
+    if (status !== 'idle') return;
+    setErrorMsg(null);
+    setTurns([]);
+    setStatus('connecting');
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setErrorMsg(
+        t(
+          'لائیو بات چیت کے لیے مائیکروفون ضروری ہے۔',
+          'Microphone access is required for live voice chat.'
+        )
+      );
+      setStatus('idle');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+        },
+      });
+      streamRef.current = stream;
+
+      const inputCtx = new AudioContext({ sampleRate: 16000 });
+      const outputCtx = new AudioContext({ sampleRate: 24000 });
+      inputCtxRef.current = inputCtx;
+      outputCtxRef.current = outputCtx;
+      nextStartTimeRef.current = outputCtx.currentTime;
     } catch (err) {
       cleanupCall();
       if (err instanceof Error && err.name === 'NotAllowedError') {
@@ -299,6 +398,29 @@ export function LiveVoiceAdvisor() {
             'Could not start live voice session. Please try again.'
           )
         );
+      }
+      return;
+    }
+
+    try {
+      await startViaToken();
+    } catch (tokenErr) {
+      try {
+        await startViaBridge();
+      } catch {
+        cleanupCall();
+        const tokenMessage =
+          tokenErr instanceof Error &&
+          tokenErr.message &&
+          tokenErr.message !== 'LIVE_TOKEN_UNAVAILABLE' &&
+          tokenErr.message !== 'LIVE_TOKEN_MISSING' &&
+          !tokenErr.message.includes('fetch')
+            ? tokenErr.message
+            : t(
+                'لائیو کال شروع نہیں ہو سکی۔ دوبارہ کوشش کریں۔',
+                'Could not start live voice session. Please try again.'
+              );
+        setErrorMsg(tokenMessage);
       }
     }
   };

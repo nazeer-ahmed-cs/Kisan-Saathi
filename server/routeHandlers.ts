@@ -7,6 +7,7 @@ import {
 import { AgentValidationError } from './agents/cropDoctor.js';
 import { runFieldConditionsAgent } from './agents/fieldConditions.js';
 import { isRateLimitOrBusyError } from './agents/geminiClient.js';
+import { createLiveVoiceToken } from './agents/liveVoice.js';
 import { runMarketAgent } from './agents/marketAgent.js';
 import { runKisanOrchestrator } from './agents/orchestrator.js';
 import { runTranscribeForDisplay } from './agents/transcribeAgent.js';
@@ -437,4 +438,40 @@ export async function handleLiveUnavailable(
   sendJson(res, 501, {
     error: 'Real-time WebSocket live voice requires a persistent server and is not enabled on serverless deployments.',
   });
+}
+
+export async function handleLiveToken(
+  req: ServerHttpRequest,
+  res: ServerHttpResponse
+): Promise<void> {
+  if (!ensureMethod(req, res, ['POST'])) return;
+  const startedAt = Date.now();
+  try {
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
+      console.error('[api/live-token] missing GEMINI_API_KEY');
+      sendJson(res, 500, {
+        error: 'Gemini API key is not configured on the server.',
+      });
+      return;
+    }
+
+    const result = await createLiveVoiceToken(apiKey);
+    console.info('[api/live-token] issued', {
+      model: result.model,
+      durationMs: Date.now() - startedAt,
+    });
+    sendJson(res, 200, result);
+  } catch (error) {
+    const mapped = mapFriendlyGeminiError(
+      error,
+      'Could not start a live voice session. Please try again.'
+    );
+    console.error('[api/live-token] failed', {
+      status: mapped.status,
+      durationMs: Date.now() - startedAt,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    sendJson(res, mapped.status, { error: mapped.message });
+  }
 }
