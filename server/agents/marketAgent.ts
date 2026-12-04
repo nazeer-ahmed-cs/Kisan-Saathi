@@ -45,6 +45,10 @@ export interface MarketAgentResult {
   items: CropPriceItem[];
   summary: string;
   summaryUrdu: string;
+  dataAsOf: string;
+  isSample: boolean;
+  disclaimer: string;
+  disclaimerUrdu: string;
   cached?: boolean;
 }
 
@@ -73,41 +77,44 @@ function formatRs(price: number, unit: string): string {
 
 function buildTemplateMarketSummaries(
   items: CropPriceItem[],
-  unit: string
+  unit: string,
+  dataAsOf: string
 ): { summary: string; summaryUrdu: string } {
   const rising = items.filter((i) => i.trend === 'up');
   const falling = items.filter((i) => i.trend === 'down');
   const stable = items.filter((i) => i.trend === 'stable');
+  const asOfEn = dataAsOf ? ` (as of ${dataAsOf})` : '';
+  const asOfUr = dataAsOf ? ` (${dataAsOf} تک)` : '';
 
   const enParts: string[] = [];
   const urParts: string[] = [];
 
   if (rising.length > 0) {
     enParts.push(
-      `${rising.map((i) => `${i.crop} (${formatRs(i.latestPricePkr, unit)})`).join(' and ')} moved higher on the latest mandi update.`
+      `${rising.map((i) => `${i.crop} (${formatRs(i.latestPricePkr, unit)})`).join(' and ')} moved higher in this indicative sample${asOfEn}.`
     );
     urParts.push(
-      `تازہ منڈی رپورٹ میں ${rising
+      `اس اشاریہ نمونے${asOfUr} میں ${rising
         .map((i) => `${CROP_URDU_NAMES[i.crop] ?? i.crop} (${formatRs(i.latestPricePkr, unit)})`)
         .join(' اور ')} کی قیمت میں اضافہ ہوا۔`
     );
   }
   if (falling.length > 0) {
     enParts.push(
-      `${falling.map((i) => `${i.crop} (${formatRs(i.latestPricePkr, unit)})`).join(' and ')} eased slightly.`
+      `${falling.map((i) => `${i.crop} (${formatRs(i.latestPricePkr, unit)})`).join(' and ')} eased slightly in this indicative sample${asOfEn}.`
     );
     urParts.push(
-      `${falling
+      `اس اشاریہ نمونے${asOfUr} میں ${falling
         .map((i) => `${CROP_URDU_NAMES[i.crop] ?? i.crop} (${formatRs(i.latestPricePkr, unit)})`)
         .join(' اور ')} کی قیمت میں معمولی کمی آئی۔`
     );
   }
   if (stable.length > 0) {
     enParts.push(
-      `${stable.map((i) => `${i.crop} (${formatRs(i.latestPricePkr, unit)})`).join(' and ')} held steady.`
+      `${stable.map((i) => `${i.crop} (${formatRs(i.latestPricePkr, unit)})`).join(' and ')} held steady in this indicative sample${asOfEn}.`
     );
     urParts.push(
-      `${stable
+      `اس اشاریہ نمونے${asOfUr} میں ${stable
         .map((i) => `${CROP_URDU_NAMES[i.crop] ?? i.crop} (${formatRs(i.latestPricePkr, unit)})`)
         .join(' اور ')} کی قیمت مستحکم رہی۔`
     );
@@ -115,8 +122,8 @@ function buildTemplateMarketSummaries(
 
   if (enParts.length === 0) {
     return {
-      summary: `Mandi rates are tracked per ${unit}.`,
-      summaryUrdu: `منڈی کے تازہ ریٹ فی ${unit} کے مطابق دکھائے جا رہے ہیں۔`,
+      summary: `Indicative sample mandi rates per ${unit}${asOfEn}. Confirm current prices with your local mandi.`,
+      summaryUrdu: `فی ${unit} اشاریہ نمونہ منڈی ریٹ${asOfUr}۔ موجودہ قیمت اپنی مقامی منڈی سے تصدیق کریں۔`,
     };
   }
 
@@ -170,7 +177,13 @@ export async function runMarketAgent(): Promise<MarketAgentResult> {
     };
   });
 
-  const { summary, summaryUrdu } = buildTemplateMarketSummaries(items, unit);
+  const dataAsOf = items
+    .map((item) => item.date)
+    .filter(Boolean)
+    .sort()
+    .pop() ?? '';
+
+  const { summary, summaryUrdu } = buildTemplateMarketSummaries(items, unit, dataAsOf);
 
   const result: MarketAgentResult = {
     unit,
@@ -179,6 +192,12 @@ export async function runMarketAgent(): Promise<MarketAgentResult> {
     items,
     summary,
     summaryUrdu,
+    dataAsOf,
+    isSample: true,
+    disclaimer:
+      'Indicative sample mandi rates for this demo, not a live price feed. Confirm current prices with your local mandi before selling.',
+    disclaimerUrdu:
+      'یہ نمونہ منڈی ریٹ صرف مظاہرے کے لیے ہیں، براہِ راست تازہ قیمت نہیں۔ فروخت سے پہلے اپنی مقامی منڈی سے موجودہ قیمت کی تصدیق کریں۔',
   };
 
   marketCache.set(cacheKey, result);

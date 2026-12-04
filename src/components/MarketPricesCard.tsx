@@ -22,6 +22,10 @@ interface MarketPricesData {
   items: CropPriceItem[];
   summary: string;
   summaryUrdu?: string;
+  dataAsOf?: string;
+  isSample?: boolean;
+  disclaimer?: string;
+  disclaimerUrdu?: string;
 }
 
 const CROP_NAME_PAIRS: Record<string, [string, string]> = {
@@ -92,7 +96,7 @@ export function MarketPricesCard() {
       <div className="flex items-start justify-between gap-3 min-w-0">
         <div className="min-w-0">
           <h2 className="text-lg sm:text-xl font-bold text-[#142017] break-words">
-            {t('منڈی کی تازہ قیمتیں', 'Crop Market Prices')}
+            {t('منڈی کی قیمتیں', 'Crop Market Prices')}
           </h2>
           <p className="text-xs sm:text-sm text-[#4A594E] mt-0.5 break-words">
             {data
@@ -100,8 +104,23 @@ export function MarketPricesCard() {
                   `سکھر اور پنجاب منڈی · فی ${data.unit}`,
                   `${data.marketLocation} · per ${data.unit}`
                 )
-              : t('تازہ ترین ریٹ فی 40 kg', 'Latest rates per 40 kg')}
+              : t('اشاریہ ریٹ فی 40 kg', 'Indicative rates per 40 kg')}
           </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+            {data?.isSample && (
+              <span className="inline-flex items-center rounded-full bg-[#FEF7EC] border border-[#F6D7A7] px-2.5 py-0.5 text-[11px] font-bold text-[#92400E]">
+                {t('نمونہ ڈیٹا', 'Sample data')}
+              </span>
+            )}
+            {data?.dataAsOf && (
+              <span className="text-[11px] font-semibold text-[#6E7D72]">
+                {t('بمطابق', 'As of')}{' '}
+                <span dir="ltr" className="tabular-nums">
+                  {data.dataAsOf}
+                </span>
+              </span>
+            )}
+          </div>
         </div>
 
         <button
@@ -122,7 +141,7 @@ export function MarketPricesCard() {
       {loading && !data ? (
         <div className="py-8 flex items-center justify-center gap-2 text-sm text-[#4A594E]">
           <Loader2 className="w-4 h-4 animate-spin text-[#157A3D]" />
-          <span>{t('منڈی کے تازہ ریٹ لوڈ ہو رہے ہیں...', 'Loading mandi prices...')}</span>
+          <span>{t('منڈی کے نمونہ ریٹ لوڈ ہو رہے ہیں...', 'Loading sample mandi rates...')}</span>
         </div>
       ) : error && !data ? (
         <div className="rounded-2xl bg-[#FEF2F2] border border-[#FECACA] p-4 text-sm text-[#B91C1C]">
@@ -179,6 +198,21 @@ export function MarketPricesCard() {
               {showEn && data.summary && (
                 <p dir="ltr" className="text-start">
                   {data.summary}
+                </p>
+              )}
+            </div>
+          )}
+
+          {data.isSample && (data.disclaimer || data.disclaimerUrdu) && (
+            <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] px-4 py-3 text-xs sm:text-sm text-[#92400E] leading-relaxed space-y-1">
+              {showUr && data.disclaimerUrdu && (
+                <p dir="rtl" lang="ur" className="font-urdu text-right">
+                  {data.disclaimerUrdu}
+                </p>
+              )}
+              {showEn && data.disclaimer && (
+                <p dir="ltr" className="text-start">
+                  {data.disclaimer}
                 </p>
               )}
             </div>
