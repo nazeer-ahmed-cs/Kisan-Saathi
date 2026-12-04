@@ -345,11 +345,13 @@ export async function saveConsultationToFirestore(
 
   if (photoThumbnail) payload.photoThumbnail = photoThumbnail;
 
-  const debugPayload = { ...payload };
-  delete debugPayload.photoThumbnail;
-  delete debugPayload.diagnosisJson;
-  delete debugPayload.agentTraceJson;
-  console.warn('[consultations:create] payload', debugPayload);
+  console.info('[consultations:create] saving', {
+    crop: payload.crop,
+    type: payload.type,
+    hasPhoto: payload.hasPhoto,
+    hasAudio: payload.hasAudio,
+    agentsCalled: payload.agentsCalled,
+  });
 
   try {
     const docRef = await addDoc(collection(db, path), payload);
