@@ -22,14 +22,7 @@ import { LiveVoiceAdvisor } from './components/LiveVoiceAdvisor';
 import { MarketPricesCard } from './components/MarketPricesCard';
 import { VoiceRecorderCard, type RecordedAudio } from './components/VoiceRecorderCard';
 import { useLanguage, type LanguageMode } from './lib/i18n';
-import {
-  auth,
-  deleteConsultationFromFirestore,
-  saveConsultationToFirestore,
-  signInWithGoogle,
-  signOutFarmer,
-  subscribeToConsultations,
-} from './lib/firebase';
+import { auth, signInWithGoogle, signOutFarmer } from './lib/firebase';
 import type {
   ConsultationInputMeta,
   DiagnosisResponse,
@@ -88,20 +81,34 @@ export default function App() {
       return;
     }
 
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
     setHistoryLoading(true);
-    const unsub = subscribeToConsultations(
-      user.uid,
-      (items) => {
-        setHistoryItems(items);
-        setHistoryLoading(false);
-      },
-      (err) => {
-        console.error('History subscription error:', err);
-        setHistoryLoading(false);
-      }
-    );
 
-    return () => unsub();
+    void import('./lib/firestore')
+      .then(({ subscribeToConsultations }) => {
+        if (cancelled) return;
+        unsubscribe = subscribeToConsultations(
+          user.uid,
+          (items) => {
+            setHistoryItems(items);
+            setHistoryLoading(false);
+          },
+          (err) => {
+            console.error('History subscription error:', err);
+            setHistoryLoading(false);
+          }
+        );
+      })
+      .catch((err) => {
+        console.error('History subscription error:', err);
+        if (!cancelled) setHistoryLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
   }, [authReady, user]);
 
   const persistConsultation = async (
@@ -112,6 +119,7 @@ export default function App() {
     setIsSaving(true);
     setSaveError(null);
     try {
+      const { saveConsultationToFirestore } = await import('./lib/firestore');
       await saveConsultationToFirestore(uid, result, meta);
       setIsSaved(true);
       pendingSaveRef.current = null;
@@ -319,6 +327,7 @@ export default function App() {
   };
 
   const handleDeleteHistory = async (id: string) => {
+    const { deleteConsultationFromFirestore } = await import('./lib/firestore');
     await deleteConsultationFromFirestore(id);
   };
 
