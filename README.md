@@ -152,7 +152,7 @@ firestore.rules       Per-user Firestore security rules
 
 ## What's next
 
-- Sindhi and Punjabi voice support
+- local language voice support
 - Live mandi price integration
 - More crops and a larger, locally collected set of disease photos
 - WhatsApp channel so farmers can send a voice note and photo without installing anything
