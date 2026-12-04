@@ -59,6 +59,7 @@ export function LiveVoiceAdvisor() {
   const nextStartTimeRef = useRef(0);
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const advisorNeedsNewTurnRef = useRef(false);
 
   useEffect(() => {
     isMutedRef.current = isMuted;
@@ -146,9 +147,13 @@ export function LiveVoiceAdvisor() {
   const appendTranscriptChunk = (speaker: 'farmer' | 'advisor', text: string) => {
     const clean = text.trim();
     if (!clean) return;
+    const startNewTurn = speaker === 'advisor' && advisorNeedsNewTurnRef.current;
+    if (startNewTurn) {
+      advisorNeedsNewTurnRef.current = false;
+    }
     setTurns((prev) => {
       const last = prev[prev.length - 1];
-      if (last && last.speaker === speaker) {
+      if (!startNewTurn && last && last.speaker === speaker) {
         const separator = last.text.endsWith(' ') || clean.startsWith(' ') ? '' : ' ';
         return [
           ...prev.slice(0, -1),
@@ -192,8 +197,8 @@ export function LiveVoiceAdvisor() {
 
   const handleLiveMessage = (message: LiveServerMessage) => {
     const content = message.serverContent;
-    if (content?.inputTranscription?.text) {
-      appendTranscriptChunk('farmer', content.inputTranscription.text);
+    if (content?.inputTranscription?.text?.trim()) {
+      advisorNeedsNewTurnRef.current = true;
     }
     if (content?.outputTranscription?.text) {
       appendTranscriptChunk('advisor', content.outputTranscription.text);
@@ -316,8 +321,8 @@ export function LiveVoiceAdvisor() {
           if (msg.audio) {
             playPcmChunk(msg.audio);
           }
-          if (msg.inputTranscript) {
-            appendTranscriptChunk('farmer', msg.inputTranscript);
+          if (msg.inputTranscript?.trim()) {
+            advisorNeedsNewTurnRef.current = true;
           }
           if (msg.outputTranscript) {
             appendTranscriptChunk('advisor', msg.outputTranscript);
@@ -354,6 +359,7 @@ export function LiveVoiceAdvisor() {
     if (status !== 'idle') return;
     setErrorMsg(null);
     setTurns([]);
+    advisorNeedsNewTurnRef.current = false;
     setStatus('connecting');
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -565,14 +571,14 @@ export function LiveVoiceAdvisor() {
             {showUr && (
               <p>
                 {status === 'live'
-                  ? 'اپنا سوال اونچی آواز میں بولیں۔ گفتگو کی تحریر یہاں ظاہر ہو گی۔'
+                  ? 'اپنا سوال اونچی آواز میں بولیں۔ کسان ساتھی کا جواب یہاں ظاہر ہو گا۔'
                   : 'براہِ راست آواز میں بات کرنے کے لیے اوپر "لائیو وائس کال شروع کریں" دبائیں۔'}
               </p>
             )}
             {showEn && (
               <p dir={isRtl ? 'ltr' : undefined} className={showUr ? 'text-xs' : 'text-sm'}>
                 {status === 'live'
-                  ? 'Speak clearly — live transcripts will appear here.'
+                  ? "Speak clearly — Kisan Saathi's reply will appear here."
                   : 'Tap "Start Live Voice Call" above to begin speaking.'}
               </p>
             )}
