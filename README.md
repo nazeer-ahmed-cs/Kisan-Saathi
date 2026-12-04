@@ -5,8 +5,8 @@
 Built for the **DevFest Pakistan 2026 Buildathon** (Theme: *Agents of Change*) by **Changes Agent**.
 
 - 🔗 **Live app:** https://kisan-saathi-eosin.vercel.app
-- 🎥 **Demo video:** _Add the demo video link before submitting._
-- 💻 **Repository:** [https://github.com/nazeer-ahmed-cs/Kisan-Saathi]
+- 🎥 **Demo video:** https://drive.google.com/file/d/1n0nKJ6zuXP_IrFvkLELThQycyLBPDiVW/view?usp=drivesdk
+- 💻 **Repository:** https://github.com/nazeer-ahmed-cs/Kisan-Saathi
 
 ---
 
