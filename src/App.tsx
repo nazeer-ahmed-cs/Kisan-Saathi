@@ -173,8 +173,10 @@ export default function App() {
       }
     } catch (err) {
       console.error('Guest sign in failed:', err);
+      const message = err instanceof Error ? err.message : '';
       setAuthError(
-        t('مہمان لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'Guest sign-in did not complete. Please try again.')
+        message ||
+          t('مہمان لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'Guest sign-in did not complete. Please try again.')
       );
     }
   };

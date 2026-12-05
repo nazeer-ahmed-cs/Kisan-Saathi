@@ -119,7 +119,15 @@ export async function signInWithGoogle(): Promise<User> {
 }
 
 export async function signInAsGuest(): Promise<User> {
-  return ensureAnonymousAuth();
+  try {
+    return await ensureAnonymousAuth();
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
+      throw new Error('Guest sign-in is not enabled for this app. Please use Google sign-in.');
+    }
+    throw error;
+  }
 }
 
 export async function signOutFarmer(): Promise<void> {
