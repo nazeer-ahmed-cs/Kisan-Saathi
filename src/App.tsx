@@ -22,7 +22,7 @@ import { LiveVoiceAdvisor } from './components/LiveVoiceAdvisor';
 import { MarketPricesCard } from './components/MarketPricesCard';
 import { VoiceRecorderCard, type RecordedAudio } from './components/VoiceRecorderCard';
 import { useLanguage, type LanguageMode } from './lib/i18n';
-import { auth, signInWithGoogle, signOutFarmer } from './lib/firebase';
+import { auth, signInAsGuest, signInWithGoogle, signOutFarmer } from './lib/firebase';
 import type {
   ConsultationInputMeta,
   DiagnosisResponse,
@@ -155,7 +155,26 @@ export default function App() {
     } catch (err) {
       console.error('Sign in failed:', err);
       setAuthError(
-        t('گوگل لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'Google sign-in did not complete. Please try again.')
+        t(
+          'گوگل لاگ ان مکمل نہیں ہو سکا۔ بطور مہمان جاری رکھیں۔',
+          'Google sign-in did not complete. Continue as guest to save history.'
+        )
+      );
+    }
+  };
+
+  const handleGuestSignIn = async () => {
+    setAuthError(null);
+    try {
+      const guest = await signInAsGuest();
+      if (pendingSaveRef.current && guest) {
+        const pending = pendingSaveRef.current;
+        await persistConsultation(guest.uid, pending.diagnosis, pending.meta);
+      }
+    } catch (err) {
+      console.error('Guest sign in failed:', err);
+      setAuthError(
+        t('مہمان لاگ ان مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'Guest sign-in did not complete. Please try again.')
       );
     }
   };
@@ -649,6 +668,7 @@ export default function App() {
                       isSaved={isSaved}
                       saveError={saveError}
                       onSignInAndSave={handleSignIn}
+                      onGuestSave={handleGuestSignIn}
                       onAskFollowUp={() => setActiveView('chat')}
                     />
 
@@ -699,6 +719,7 @@ export default function App() {
                 loading={historyLoading}
                 isSignedIn={Boolean(user)}
                 onSignIn={handleSignIn}
+                onGuestSignIn={handleGuestSignIn}
                 onDelete={handleDeleteHistory}
               />
             </div>

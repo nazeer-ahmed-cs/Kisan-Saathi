@@ -22,6 +22,7 @@ interface HistoryListProps {
   loading: boolean;
   isSignedIn: boolean;
   onSignIn: () => void;
+  onGuestSignIn: () => void;
   onDelete: (id: string) => Promise<void>;
 }
 
@@ -64,6 +65,7 @@ export function HistoryList({
   loading,
   isSignedIn,
   onSignIn,
+  onGuestSignIn,
   onDelete,
 }: HistoryListProps) {
   const { isRtl, showUr, showEn, t } = useLanguage();
@@ -163,21 +165,30 @@ export function HistoryList({
   };
 
   const signInBanner = !isSignedIn ? (
-    <div className="rounded-2xl border border-[#DCE3D7] bg-[#F7F9F6] p-4 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+    <div className="rounded-2xl border border-[#DCE3D7] bg-[#F7F9F6] p-4 space-y-3">
       <p className="text-sm text-[#4A594E]">
         {t(
-          'گوگل لاگ ان کریں تاکہ یہ ریکارڈ آپ کے اکاؤنٹ سے جڑ جائے۔',
-          'Sign in with Google to tie this history to your account.'
+          'لاگ ان کریں تاکہ مشورے محفوظ رہیں۔ گوگل کے بغیر بطور مہمان بھی محفوظ کر سکتے ہیں۔',
+          'Sign in to save consultations. You can also continue as guest without Google.'
         )}
       </p>
-      <button
-        type="button"
-        onClick={onSignIn}
-        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#157A3D] text-white text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap"
-      >
-        <LogIn className="w-4 h-4" />
-        <span>{t('گوگل سے لاگ ان', 'Sign in with Google')}</span>
-      </button>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <button
+          type="button"
+          onClick={onSignIn}
+          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#157A3D] text-white text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap"
+        >
+          <LogIn className="w-4 h-4" />
+          <span>{t('گوگل سے لاگ ان', 'Sign in with Google')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={onGuestSignIn}
+          className="min-h-[44px] px-4 py-2 rounded-xl bg-white border border-[#C6DBC0] text-[#124E2A] text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap"
+        >
+          <span>{t('بطور مہمان', 'Continue as guest')}</span>
+        </button>
+      </div>
     </div>
   ) : null;
 

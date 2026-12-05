@@ -28,6 +28,7 @@ interface DiagnosisResultCardProps {
   isSaved: boolean;
   saveError: string | null;
   onSignInAndSave: () => void;
+  onGuestSave: () => void;
   onAskFollowUp: () => void;
 }
 
@@ -118,6 +119,7 @@ export function DiagnosisResultCard({
   isSaved,
   saveError,
   onSignInAndSave,
+  onGuestSave,
   onAskFollowUp,
 }: DiagnosisResultCardProps) {
   const { lang, isRtl, showUr, showEn, t } = useLanguage();
@@ -685,7 +687,7 @@ export function DiagnosisResultCard({
       </div>
 
       {/* Firestore Save Status */}
-      <div className="pt-2 border-t border-[#E8EDE4] min-w-0">
+      <div className="pt-2 border-t border-[#E8EDE4] min-w-0 space-y-3">
         {isSaving ? (
           <div className="flex items-center gap-2 text-sm text-[#4A594E] py-2">
             <Loader2 className="w-4 h-4 animate-spin text-[#157A3D] shrink-0" />
@@ -697,18 +699,34 @@ export function DiagnosisResultCard({
             <span>{t('آپ کے ریکارڈ میں محفوظ ہو گیا', 'Saved to your farm history')}</span>
           </div>
         ) : !isSignedIn ? (
-          <button
-            type="button"
-            onClick={onSignInAndSave}
-            className="w-full min-h-[52px] px-5 py-3 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] text-[#124E2A] font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 hover:bg-[#E2EFE0] transition-colors"
-          >
-            <LogIn className="w-5 h-5 shrink-0" />
-            <span>{t('محفوظ کرنے کے لیے گوگل لاگ ان کریں', 'Sign in with Google to save')}</span>
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={onSignInAndSave}
+              className="w-full min-h-[52px] px-5 py-3 rounded-2xl bg-[#157A3D] text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 hover:bg-[#106130] transition-colors"
+            >
+              <LogIn className="w-5 h-5 shrink-0" />
+              <span>{t('گوگل سے لاگ ان کر کے محفوظ کریں', 'Sign in with Google to save')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onGuestSave}
+              className="w-full min-h-[48px] px-5 py-3 rounded-2xl bg-[#EEF5EB] border border-[#C6DBC0] text-[#124E2A] font-bold text-sm flex items-center justify-center gap-2.5 hover:bg-[#E2EFE0] transition-colors"
+            >
+              <BookmarkCheck className="w-5 h-5 shrink-0" />
+              <span>{t('بطور مہمان محفوظ کریں', 'Save as guest (this device)')}</span>
+            </button>
+            <p className="text-xs text-[#4A594E] text-center">
+              {t(
+                'مہمان ریکارڈ اسی ڈیوائس تک رہتا ہے۔ گوگل لاگ ان سے اکاؤنٹ سے جڑتا ہے۔',
+                'Guest history stays on this device session. Google sign-in links it to your account.'
+              )}
+            </p>
+          </div>
         ) : null}
 
         {saveError && (
-          <p className="mt-2 text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-3.5 py-2.5 break-words">
+          <p className="text-sm text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-3.5 py-2.5 break-words">
             {saveError}
           </p>
         )}

@@ -85,7 +85,8 @@ Every result includes a collapsible trace showing which agents ran, what each pr
 - 💰 **Mandi price cards** with trend indicators
 - 🔊 **Spoken Urdu reply** (Play Reply button)
 - 🌐 **Urdu / English / Both** language toggle
-- 🗂️ **Consultation history** saved per farmer in Firestore (guest sign-in, or Google sign-in)
+- 🗂️ **Consultation history** saved per farmer in Firestore (Google sign-in or guest/anonymous mode)
+- 📡 **Live voice advisor** (Gemini Live) with mic control and safe, short Urdu/English guidance
 - 🔁 **Resilient to load**: retries with backoff, per-call timeouts, an overall time cap, automatic failover across Gemini models, and safe rule-based fallbacks so a busy model never blocks the farmer
 
 ## Tech stack

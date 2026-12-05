@@ -118,6 +118,11 @@ export async function signInWithGoogle(): Promise<User> {
   return credential.user;
 }
 
+export async function signInAsGuest(): Promise<User> {
+  return ensureAnonymousAuth();
+}
+
 export async function signOutFarmer(): Promise<void> {
   await signOut(auth);
 }
+
