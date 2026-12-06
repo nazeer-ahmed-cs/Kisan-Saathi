@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   AlertCircle,
   BookmarkCheck,
@@ -517,9 +518,12 @@ export function DiagnosisResultCard({
               aria-label={t('تشخیص پر اعتماد', 'Diagnosis confidence')}
               className="w-full h-3 rounded-full bg-black/10 overflow-hidden"
             >
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${conf.bar}`}
-                style={{ width: `${conf.pct}%` }}
+              <motion.div
+                className={`h-full rounded-full ${conf.bar}`}
+                initial={{ width: 0 }}
+                whileInView={{ width: `${conf.pct}%` }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.8, ease: 'easeOut' }}
               />
             </div>
           </div>

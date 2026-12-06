@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { Bot, Loader2, RotateCcw, Send, User as UserIcon } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 import type { DiagnosisResponse } from '../types/consultation';
@@ -366,8 +367,11 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
           messages.map((msg) => {
             const isUser = msg.role === 'user';
             return (
-              <div
+              <motion.div
                 key={msg.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
                 className={`flex items-start gap-2.5 sm:gap-3 min-w-0 ${isUser ? 'flex-row-reverse' : ''}`}
               >
                 <div
@@ -400,7 +404,7 @@ export function GeminiChatbot({ activeDiagnosis }: GeminiChatbotProps) {
                     </span>
                   )}
                 </div>
-              </div>
+              </motion.div>
             );
           })
         )}

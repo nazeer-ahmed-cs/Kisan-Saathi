@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { motion } from 'motion/react';
 import {
+  Camera,
+  CloudSun,
   History,
   Languages,
   Loader2,
@@ -11,9 +14,13 @@ import {
   Phone,
   PlusCircle,
   Send,
+  Sparkles,
   Sprout,
+  TrendingUp,
 } from 'lucide-react';
 import { CropPhotoCard, type UploadedCropImage } from './components/CropPhotoCard';
+import { Reveal } from './components/Reveal';
+import heroFarmland from './assets/images/kisan_hero_farmland_1796054607576.jpg';
 import { DiagnosisResultCard } from './components/DiagnosisResultCard';
 import { FieldConditionsCard } from './components/FieldConditionsCard';
 import { GeminiChatbot } from './components/GeminiChatbot';
@@ -479,24 +486,79 @@ export default function App() {
 
       {/* Main Content */}
       <main id="top" className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7">
-        {/* Intro Strip, Language Switcher & Desktop Mode Switcher */}
-        <div className="mb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-4 min-w-0">
-          <div className="space-y-1 min-w-0 flex-1">
-            <h1 className="text-xl sm:text-3xl font-bold text-[#142017] leading-snug break-words">
-              {t('فصل کی تشخیص اور زرعی مشورہ', 'Crop Diagnosis & Advisory')}
-            </h1>
-            {showUr && (
-              <p className="text-sm sm:text-base text-[#4A594E] break-words">
-                گندم، کپاس، دھان اور آم کے لیے آواز اور تصویر سے آسان مشورہ، موسم اور منڈی کی قیمتیں
-              </p>
-            )}
-            {showEn && (
-              <p dir={isRtl ? 'ltr' : undefined} className="text-xs sm:text-sm text-[#4A594E] text-start break-words">
-                Voice &amp; photo crop doctor, 3-day weather advisory, and mandi prices for Wheat, Cotton, Rice &amp; Mango.
-              </p>
-            )}
-          </div>
+        {/* Hero Banner */}
+        <motion.section
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="mb-5 overflow-hidden rounded-3xl border border-[#DCE3D7] bg-white shadow-sm"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+            <div className="order-2 lg:order-1 lg:col-span-7 p-5 sm:p-7 flex flex-col justify-center gap-3 min-w-0">
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#EEF5EB] border border-[#C6DBC0] px-3 py-1 text-[11px] sm:text-xs font-bold text-[#124E2A]">
+                <Sprout className="w-3.5 h-3.5" />
+                {t('پاکستانی کسانوں کا ڈیجیٹل ساتھی', 'Digital companion for Pakistani farmers')}
+              </span>
+              <h1 className="text-xl sm:text-3xl font-bold text-[#142017] leading-snug break-words">
+                {t('فصل کی تشخیص اور زرعی مشورہ', 'Crop Diagnosis & Advisory')}
+              </h1>
+              {showUr && (
+                <p className="text-sm sm:text-base text-[#4A594E] break-words">
+                  گندم، کپاس، دھان اور آم کے لیے آواز اور تصویر سے آسان مشورہ، موسم اور منڈی کی قیمتیں
+                </p>
+              )}
+              {showEn && (
+                <p dir={isRtl ? 'ltr' : undefined} className="text-xs sm:text-sm text-[#4A594E] text-start break-words">
+                  Voice &amp; photo crop doctor, 3-day weather advisory, and mandi prices for Wheat, Cotton, Rice &amp; Mango.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2 pt-1">
+                {[
+                  { icon: Mic, ur: 'آواز سے سوال', en: 'Voice' },
+                  { icon: Camera, ur: 'تصویر سے تشخیص', en: 'Photo' },
+                  { icon: CloudSun, ur: '۳ دن کا موسم', en: 'Weather' },
+                  { icon: TrendingUp, ur: 'منڈی قیمتیں', en: 'Mandi' },
+                ].map((chip) => {
+                  const ChipIcon = chip.icon;
+                  return (
+                    <span
+                      key={chip.en}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#F7F9F6] border border-[#E5EBE1] px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold text-[#2F4034]"
+                    >
+                      <ChipIcon className="w-3.5 h-3.5 text-[#157A3D]" />
+                      {t(chip.ur, chip.en)}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
 
+            <div className="order-1 lg:order-2 lg:col-span-5 relative min-h-[200px] sm:min-h-[240px] overflow-hidden bg-[#0B3D20]">
+              <img
+                src={heroFarmland}
+                alt={t('سرسبز گندم کا کھیت', 'Lush green wheat farmland')}
+                className="absolute inset-0 h-full w-full object-cover hero-zoom"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0B3D20]/80 via-[#0B3D20]/15 to-transparent" />
+              <div className="float-slow absolute bottom-3 inset-x-3 flex items-center gap-2.5 rounded-2xl bg-white/90 backdrop-blur-md px-3.5 py-2.5 shadow-lg">
+                <span className="w-9 h-9 rounded-xl bg-[#157A3D] text-white flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-bold text-[#142017]">
+                    {t('مصنوعی ذہانت سے فصل کی دیکھ بھال', 'AI-powered crop care')}
+                  </span>
+                  <span className="block text-[11px] text-[#4A594E]">
+                    {t('گندم · کپاس · دھان · آم', 'Wheat · Cotton · Rice · Mango')}
+                  </span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </motion.section>
+
+        {/* Language Switcher & Desktop Mode Switcher */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-2.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0 shrink-0">
             {/* Language Switcher (Visible on Mobile & Desktop) */}
             <div
@@ -585,21 +647,25 @@ export default function App() {
           >
             {desktopMainMode === 'diagnose' && (
               <>
-                <VoiceRecorderCard
-                  recordedAudio={recordedAudio}
-                  onAudioChange={setRecordedAudio}
-                  textQuestion={textQuestion}
-                  onTextQuestionChange={setTextQuestion}
-                  disabled={isDiagnosing}
-                />
+                <Reveal>
+                  <VoiceRecorderCard
+                    recordedAudio={recordedAudio}
+                    onAudioChange={setRecordedAudio}
+                    textQuestion={textQuestion}
+                    onTextQuestionChange={setTextQuestion}
+                    disabled={isDiagnosing}
+                  />
+                </Reveal>
 
-                <CropPhotoCard
-                  cropImage={cropImage}
-                  onImageChange={setCropImage}
-                  disabled={isDiagnosing}
-                />
+                <Reveal delay={0.06}>
+                  <CropPhotoCard
+                    cropImage={cropImage}
+                    onImageChange={setCropImage}
+                    disabled={isDiagnosing}
+                  />
+                </Reveal>
 
-                <div className="space-y-3">
+                <Reveal delay={0.12} className="space-y-3">
                   <button
                     type="button"
                     disabled={!canSubmit}
@@ -659,21 +725,22 @@ export default function App() {
                       {diagnoseError}
                     </div>
                   )}
-                </div>
+                </Reveal>
 
                 {diagnosis && (
                   <div ref={resultSectionRef} className="space-y-4 pt-1">
-                    <DiagnosisResultCard
-                      diagnosis={diagnosis}
-                      isSignedIn={Boolean(user)}
-                      isSaving={isSaving}
-                      isSaved={isSaved}
-                      saveError={saveError}
-                      onSignInAndSave={handleSignIn}
-                      onGuestSave={handleGuestSignIn}
-                      onAskFollowUp={() => setActiveView('chat')}
-                    />
-
+                    <Reveal y={16}>
+                      <DiagnosisResultCard
+                        diagnosis={diagnosis}
+                        isSignedIn={Boolean(user)}
+                        isSaving={isSaving}
+                        isSaved={isSaved}
+                        saveError={saveError}
+                        onSignInAndSave={handleSignIn}
+                        onGuestSave={handleGuestSignIn}
+                        onAskFollowUp={() => setActiveView('chat')}
+                      />
+                    </Reveal>
                     <button
                       type="button"
                       onClick={handleReset}
@@ -708,22 +775,28 @@ export default function App() {
                 activeView === 'diagnose' ? 'space-y-6 block min-w-0' : 'hidden lg:block lg:space-y-6 min-w-0'
               }
             >
-              <FieldConditionsCard onLocationResolved={setFarmLocation} />
-              <MarketPricesCard />
+              <Reveal>
+                <FieldConditionsCard onLocationResolved={setFarmLocation} />
+              </Reveal>
+              <Reveal delay={0.08}>
+                <MarketPricesCard />
+              </Reveal>
             </div>
 
             <div
               id="history-section"
               className={activeView === 'history' ? 'block min-w-0' : 'hidden lg:block min-w-0'}
             >
-              <HistoryList
-                items={historyItems}
-                loading={historyLoading}
-                isSignedIn={Boolean(user)}
-                onSignIn={handleSignIn}
-                onGuestSignIn={handleGuestSignIn}
-                onDelete={handleDeleteHistory}
-              />
+              <Reveal>
+                <HistoryList
+                  items={historyItems}
+                  loading={historyLoading}
+                  isSignedIn={Boolean(user)}
+                  onSignIn={handleSignIn}
+                  onGuestSignIn={handleGuestSignIn}
+                  onDelete={handleDeleteHistory}
+                />
+              </Reveal>
             </div>
           </div>
         </div>

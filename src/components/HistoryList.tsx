@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Camera,
   ChevronDown,
@@ -295,7 +296,13 @@ export function HistoryList({
 
             const traceOpen = traceOpenId === item.id;
             return (
-              <article key={item.id} className="py-4 first:pt-1 last:pb-1 min-w-0">
+              <motion.article
+                key={item.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                className="py-4 first:pt-1 last:pb-1 min-w-0"
+              >
                 <button
                   type="button"
                   onClick={() => setExpandedId(isExpanded ? null : item.id)}
@@ -331,8 +338,17 @@ export function HistoryList({
                   </div>
                 </button>
 
-                {isExpanded && (
-                  <div className="mt-3 pt-3 border-t border-[#F0F4ED] space-y-3 min-w-0">
+                <AnimatePresence initial={false}>
+                  {isExpanded && (
+                    <motion.div
+                      key="history-details"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-3 pt-3 border-t border-[#F0F4ED] space-y-3 min-w-0">
                     {item.finalReplyUrdu && (
                       <div className="rounded-xl bg-[#F4F8F2] border border-[#DCE6D8] p-3.5 space-y-2.5 min-w-0">
                         <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
@@ -474,9 +490,11 @@ export function HistoryList({
                         </div>
                       )}
                     </div>
-                  </div>
-                )}
-              </article>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </motion.article>
             );
           })}
         </div>

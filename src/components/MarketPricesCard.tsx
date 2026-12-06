@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { ArrowDownRight, ArrowUpRight, Loader2, Minus, RefreshCw } from 'lucide-react';
 import { pickLang, useLanguage, type LanguageMode } from '../lib/i18n';
 
@@ -150,14 +151,19 @@ export function MarketPricesCard() {
       ) : data ? (
         <>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3 min-w-0">
-            {data.items.map((item) => {
+            {data.items.map((item, index) => {
               const trend = getTrendBadge(item, lang);
               const TrendIcon = trend.icon;
               const cropPair = CROP_NAME_PAIRS[item.crop];
               return (
-                <div
+                <motion.div
                   key={item.crop}
-                  className="min-w-0 rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-4 flex flex-col gap-2"
+                  initial={{ opacity: 0, y: 12 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.3 }}
+                  transition={{ duration: 0.4, delay: index * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                  whileHover={{ y: -3 }}
+                  className="min-w-0 rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-4 flex flex-col gap-2 transition-shadow hover:shadow-sm"
                 >
                   <h3 className="min-w-0 text-sm sm:text-base font-bold text-[#142017] leading-snug break-words">
                     {cropPair ? t(cropPair[0], cropPair[1]) : item.crop}
@@ -183,7 +189,7 @@ export function MarketPricesCard() {
                       <span className="min-w-0 break-words">{trend.text}</span>
                     </span>
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>

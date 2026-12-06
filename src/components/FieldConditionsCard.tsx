@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   ChevronDown,
@@ -185,11 +186,17 @@ export function FieldConditionsCard({ onLocationResolved }: FieldConditionsCardP
               isUnavailable ? 'bg-[#FEF7EC]' : 'bg-[#EEF5EB]'
             }`}
           >
-            {loading && (!data || data.available === false) ? (
-              <Loader2 className="w-5 h-5 animate-spin text-[#157A3D]" />
-            ) : (
-              <WeatherIcon className={`w-6 h-6 ${weatherColor}`} />
-            )}
+            <motion.span
+              className="flex items-center justify-center"
+              animate={today && !loading ? { y: [0, -3, 0] } : { y: 0 }}
+              transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+            >
+              {loading && (!data || data.available === false) ? (
+                <Loader2 className="w-5 h-5 animate-spin text-[#157A3D]" />
+              ) : (
+                <WeatherIcon className={`w-6 h-6 ${weatherColor}`} />
+              )}
+            </motion.span>
           </span>
 
           <span className="min-w-0 flex-1">
@@ -247,8 +254,17 @@ export function FieldConditionsCard({ onLocationResolved }: FieldConditionsCardP
         )}
       </div>
 
-      {expanded && (
-        <div className="mt-4 space-y-4">
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            key="field-details"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="mt-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base sm:text-lg font-bold text-[#142017]">
               {t('کھیت اور موسم کی صورتحال', 'Field Conditions')}
@@ -369,8 +385,10 @@ export function FieldConditionsCard({ onLocationResolved }: FieldConditionsCardP
               </div>
             </>
           ) : null}
-        </div>
-      )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }

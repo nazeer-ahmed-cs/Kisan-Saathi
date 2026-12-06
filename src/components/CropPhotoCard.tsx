@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { Camera, ImagePlus, Trash2 } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
 
@@ -173,11 +174,13 @@ export function CropPhotoCard({
           <div className="flex items-center gap-3.5 sm:gap-4 p-3.5 rounded-2xl bg-[#F8FAF6] border border-[#E5EBE1] min-w-0">
             <div className="w-16 h-16 sm:w-20 sm:h-16 rounded-xl overflow-hidden shrink-0 bg-[#E6EDE2] flex items-center justify-center">
               {!guideImgFailed ? (
-                <img
+                <motion.img
                   src="/src/assets/images/crop_photo_guide_1796054607408.jpg"
                   alt={t('دن کی روشنی میں متاثرہ پتے کی واضح تصویر', 'Clear daylight close-up leaf photo guide')}
                   referrerPolicy="no-referrer"
                   onError={() => setGuideImgFailed(true)}
+                  whileHover={{ scale: 1.08 }}
+                  transition={{ duration: 0.3 }}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -203,10 +206,14 @@ export function CropPhotoCard({
       ) : (
         <div className="space-y-3 min-w-0">
           <div className="relative rounded-2xl overflow-hidden border border-[#DCE3D7] bg-[#F3F6F0]">
-            <img
+            <motion.img
+              key={cropImage.previewUrl}
               src={cropImage.previewUrl}
               alt={t('اپ لوڈ کی گئی فصل کی تصویر', 'Uploaded crop photo')}
               referrerPolicy="no-referrer"
+              initial={{ opacity: 0, scale: 1.04 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
               className="w-full max-h-72 object-cover"
             />
           </div>

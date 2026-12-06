@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import type { LiveServerMessage, Session } from '@google/genai';
 import { Loader2, Mic, MicOff, Phone, PhoneOff, Radio } from 'lucide-react';
 import { useLanguage } from '../lib/i18n';
@@ -468,9 +469,13 @@ export function LiveVoiceAdvisor() {
           onClick={startLiveSession}
           className="w-full min-h-[156px] rounded-3xl bg-[#157A3D] hover:bg-[#106130] text-white px-6 py-6 flex flex-col items-center justify-center gap-3.5 shadow-sm active:scale-[0.99] transition-all"
         >
-          <div className="w-16 h-16 rounded-full bg-white/15 flex items-center justify-center">
+          <motion.div
+            animate={{ scale: [1, 1.06, 1] }}
+            transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+            className="w-16 h-16 rounded-full bg-white/15 flex items-center justify-center"
+          >
             <Phone className="w-8 h-8" />
-          </div>
+          </motion.div>
           <div className="text-center space-y-1">
             {showUr && <span className="block text-xl font-bold">لائیو وائس کال شروع کریں</span>}
             {showEn && (
