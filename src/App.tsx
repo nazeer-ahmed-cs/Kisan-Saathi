@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion, useScroll, useSpring } from 'motion/react';
 import {
   Camera,
   CloudSun,
@@ -18,6 +18,7 @@ import {
   Sprout,
   TrendingUp,
 } from 'lucide-react';
+import { AnimatedNumber } from './components/AnimatedNumber';
 import { CropPhotoCard, type UploadedCropImage } from './components/CropPhotoCard';
 import { Reveal } from './components/Reveal';
 import heroFarmland from './assets/images/kisan_hero_farmland_1796054607576.jpg';
@@ -38,6 +39,19 @@ import type {
 
 type WorkspaceView = 'diagnose' | 'chat' | 'live' | 'history';
 
+const HERO_HIGHLIGHTS = [
+  { ur: 'آواز سے سوال پوچھیں — فوری اردو جواب', en: 'Ask by voice — instant Urdu answers' },
+  { ur: 'تصویر بھیجیں — بیماری پہچانیں', en: 'Send a photo — detect crop disease' },
+  { ur: '۳ دن کا موسم اور سپرے کا وقت', en: '3-day weather & spray timing' },
+  { ur: 'تازہ منڈی قیمتیں — گندم، کپاس، دھان، آم', en: 'Fresh mandi rates — wheat, cotton, rice, mango' },
+];
+
+const HERO_STATS = [
+  { value: 4, suffix: '', ur: 'فصلیں', en: 'Crops' },
+  { value: 3, suffix: '', ur: 'دن موسم', en: 'Day weather' },
+  { value: 24, suffix: '/7', ur: 'دستیاب', en: 'Available' },
+];
+
 export default function App() {
   const { lang, setLang, isRtl, showUr, showEn, t } = useLanguage();
   const [user, setUser] = useState<User | null>(null);
@@ -45,6 +59,21 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [activeView, setActiveView] = useState<WorkspaceView>('diagnose');
+  const [heroIndex, setHeroIndex] = useState(0);
+
+  const { scrollYProgress } = useScroll();
+  const progressScale = useSpring(scrollYProgress, {
+    stiffness: 120,
+    damping: 30,
+    restDelta: 0.001,
+  });
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % HERO_HIGHLIGHTS.length);
+    }, 3400);
+    return () => window.clearInterval(id);
+  }, []);
 
   const [recordedAudio, setRecordedAudio] = useState<RecordedAudio | null>(null);
   const [textQuestion, setTextQuestion] = useState('');
@@ -382,8 +411,22 @@ export default function App() {
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="w-full min-h-dvh bg-[#F6F8F4] text-[#142017] pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-12"
+      className="relative isolate w-full min-h-dvh bg-[#F6F8F4] text-[#142017] pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-12"
     >
+      {/* Scroll progress */}
+      <motion.div
+        aria-hidden="true"
+        style={{ scaleX: progressScale }}
+        className="fixed top-0 inset-x-0 z-50 h-1 origin-left bg-gradient-to-r from-[#157A3D] via-[#3FA968] to-[#B45309]"
+      />
+
+      {/* Decorative animated background */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="blob-a absolute -top-24 -left-24 h-72 w-72 rounded-full bg-[#157A3D]/10 blur-3xl" />
+        <div className="blob-b absolute top-1/3 -right-24 h-80 w-80 rounded-full bg-[#B45309]/10 blur-3xl" />
+        <div className="blob-c absolute bottom-0 left-1/3 h-72 w-72 rounded-full bg-[#0F766E]/10 blur-3xl" />
+      </div>
+
       {/* Compact Sticky Top Bar */}
       <header className="sticky top-0 z-30 h-14 w-full bg-white/95 backdrop-blur-md border-b border-[#DCE3D7]">
         <div className="w-full max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-6 min-w-0">
@@ -396,7 +439,7 @@ export default function App() {
             className="flex items-center gap-2 text-[#142017] min-w-0"
           >
             <span className="w-9 h-9 rounded-xl bg-[#157A3D] text-white flex items-center justify-center shrink-0">
-              <Sprout className="w-5 h-5" />
+              <Sprout className="w-5 h-5 sway" />
             </span>
             <span className="text-sm sm:text-lg font-bold tracking-tight truncate">
               {t('کسان ساتھی', 'Kisan Saathi')}
@@ -512,6 +555,46 @@ export default function App() {
                   Voice &amp; photo crop doctor, 3-day weather advisory, and mandi prices for Wheat, Cotton, Rice &amp; Mango.
                 </p>
               )}
+
+              {/* Auto-rotating highlight */}
+              <div className="flex items-center gap-2 min-h-[26px] min-w-0">
+                <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#157A3D] opacity-60" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[#157A3D]" />
+                </span>
+                <div className="min-w-0 overflow-hidden">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={heroIndex}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                      className="block text-xs sm:text-sm font-semibold text-[#0F5C2E] truncate"
+                    >
+                      {t(HERO_HIGHLIGHTS[heroIndex].ur, HERO_HIGHLIGHTS[heroIndex].en)}
+                    </motion.span>
+                  </AnimatePresence>
+                </div>
+              </div>
+
+              {/* Animated stats */}
+              <div className="grid grid-cols-3 gap-2 pt-1 max-w-md">
+                {HERO_STATS.map((stat) => (
+                  <div
+                    key={stat.en}
+                    className="rounded-xl bg-[#F7F9F6] border border-[#E5EBE1] px-2.5 py-2 text-center"
+                  >
+                    <div className="text-base sm:text-lg font-bold text-[#157A3D] tabular-nums leading-tight">
+                      <AnimatedNumber value={stat.value} suffix={stat.suffix} />
+                    </div>
+                    <div className="text-[10px] sm:text-[11px] text-[#4A594E] font-semibold">
+                      {t(stat.ur, stat.en)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
               <div className="flex flex-wrap gap-2 pt-1">
                 {[
                   { icon: Mic, ur: 'آواز سے سوال', en: 'Voice' },

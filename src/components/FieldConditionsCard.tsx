@@ -285,9 +285,17 @@ export function FieldConditionsCard({ onLocationResolved }: FieldConditionsCardP
           </div>
 
           {loading && (!data || data.available === false) ? (
-            <div className="py-6 flex items-center justify-center gap-2 text-sm text-[#4A594E]">
-              <Loader2 className="w-4 h-4 animate-spin text-[#157A3D]" />
-              <span>{t('اگلے ۳ دن کا موسم لوڈ ہو رہا ہے...', 'Loading 3-day forecast...')}</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2.5 min-w-0">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-3.5 space-y-2.5"
+                >
+                  <div className="skeleton h-3 w-20 rounded-md" />
+                  <div className="skeleton h-4 w-full rounded-md" />
+                  <div className="skeleton h-4 w-2/3 rounded-md" />
+                </div>
+              ))}
             </div>
           ) : isUnavailable ? (
             <div className="rounded-2xl bg-[#FEF7EC] border border-[#F6D7A7] p-4 flex flex-wrap items-center justify-between gap-3">

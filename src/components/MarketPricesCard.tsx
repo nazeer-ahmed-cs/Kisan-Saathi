@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowDownRight, ArrowUpRight, Loader2, Minus, RefreshCw } from 'lucide-react';
+import { AnimatedNumber } from './AnimatedNumber';
+import { Sparkline } from './Sparkline';
 import { pickLang, useLanguage, type LanguageMode } from '../lib/i18n';
 
 type PriceTrend = 'up' | 'down' | 'stable';
@@ -89,6 +91,13 @@ export function MarketPricesCard() {
     void loadPrices();
   }, [loadPrices]);
 
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void loadPrices();
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [loadPrices]);
+
   return (
     <section
       dir={isRtl ? 'rtl' : 'ltr'}
@@ -140,9 +149,17 @@ export function MarketPricesCard() {
       </div>
 
       {loading && !data ? (
-        <div className="py-8 flex items-center justify-center gap-2 text-sm text-[#4A594E]">
-          <Loader2 className="w-4 h-4 animate-spin text-[#157A3D]" />
-          <span>{t('منڈی کے نمونہ ریٹ لوڈ ہو رہے ہیں...', 'Loading sample mandi rates...')}</span>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3 min-w-0">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-4 space-y-3"
+            >
+              <div className="skeleton h-4 w-24 rounded-md" />
+              <div className="skeleton h-6 w-32 rounded-md" />
+              <div className="skeleton h-3 w-20 rounded-md" />
+            </div>
+          ))}
         </div>
       ) : error && !data ? (
         <div className="rounded-2xl bg-[#FEF2F2] border border-[#FECACA] p-4 text-sm text-[#B91C1C]">
@@ -165,13 +182,20 @@ export function MarketPricesCard() {
                   whileHover={{ y: -3 }}
                   className="min-w-0 rounded-2xl border border-[#E5EBE1] bg-[#FAFBF9] p-4 flex flex-col gap-2 transition-shadow hover:shadow-sm"
                 >
-                  <h3 className="min-w-0 text-sm sm:text-base font-bold text-[#142017] leading-snug break-words">
-                    {cropPair ? t(cropPair[0], cropPair[1]) : item.crop}
-                  </h3>
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <h3 className="min-w-0 text-sm sm:text-base font-bold text-[#142017] leading-snug break-words">
+                      {cropPair ? t(cropPair[0], cropPair[1]) : item.crop}
+                    </h3>
+                    <Sparkline
+                      values={[item.previousPricePkr, item.latestPricePkr]}
+                      trend={item.trend}
+                      className="shrink-0"
+                    />
+                  </div>
 
                   <div dir="ltr" className="min-w-0 text-start">
                     <p className="min-w-0 text-lg sm:text-xl font-bold text-[#142017] tabular-nums leading-tight break-words">
-                      Rs {item.latestPricePkr.toLocaleString('en-US')}{' '}
+                      Rs <AnimatedNumber value={item.latestPricePkr} />{' '}
                       <span className="text-xs sm:text-sm font-semibold text-[#4A594E]">
                         / {item.unit}
                       </span>

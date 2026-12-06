@@ -334,7 +334,7 @@ export function VoiceRecorderCard({
           )}
           <span
             className={`relative z-10 w-24 h-24 sm:w-28 sm:h-28 rounded-full flex items-center justify-center transition-transform duration-200 ${
-              isRecording ? 'bg-white text-[#B91C1C] scale-105' : 'bg-white/20 text-white'
+              isRecording ? 'bg-white text-[#B91C1C] scale-105' : 'bg-white/20 text-white mic-breathe'
             }`}
           >
             {isRecording ? <Square className="w-10 h-10 sm:w-12 sm:h-12 fill-current" /> : <Mic className="w-12 h-12 sm:w-14 sm:h-14" />}
