@@ -411,6 +411,7 @@ export default function App() {
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
+      data-lang={lang}
       className="relative isolate w-full min-h-dvh bg-[#F6F8F4] text-[#142017] pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-12"
     >
       {/* Scroll progress */}
@@ -562,7 +563,7 @@ export default function App() {
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#157A3D] opacity-60" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-[#157A3D]" />
                 </span>
-                <div className="min-w-0 overflow-hidden">
+                <div className="min-w-0 flex-1">
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.span
                       key={heroIndex}
@@ -570,7 +571,7 @@ export default function App() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -8 }}
                       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                      className="block text-xs sm:text-sm font-semibold text-[#0F5C2E] truncate"
+                      className="block text-xs sm:text-sm font-semibold text-[#0F5C2E] leading-snug"
                     >
                       {t(HERO_HIGHLIGHTS[heroIndex].ur, HERO_HIGHLIGHTS[heroIndex].en)}
                     </motion.span>
